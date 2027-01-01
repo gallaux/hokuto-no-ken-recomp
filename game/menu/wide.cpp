@@ -394,6 +394,107 @@ void vary_flames(Frame& frame, std::span<const Polygon> added) {
         }
 }
 
+// The clouds behind "next stage" are one pattern, laid twice side by side. It goes on both ways.
+bool repeat_clouds(Frame& frame, const std::vector<Polygon>& list, const Run& run,
+                   std::vector<Polygon>& out) {
+    constexpr float kStep = 320, kPattern = 384;
+    if (run.count != 36 || std::abs(run.x1 - run.x0 - kStep - kPattern) > 1)
+        return false;
+    for (std::size_t i = run.first; i < run.first + run.count; ++i) {
+        const std::vector<Vertex> from(frame.vertices.begin() + list[i].first,
+                                       frame.vertices.begin() + list[i].first + list[i].count);
+        const float way = from[0].x + from[from.size() - 1].x < run.x0 + run.x1 ? -1.0f : 1.0f;
+        auto p = list[i];
+        p.first = static_cast<std::uint32_t>(frame.vertices.size());
+        for (auto c : from) {
+            c.x += way * kStep;
+            frame.vertices.push_back(c);
+        }
+        out.push_back(p);
+    }
+    return true;
+}
+
+// The character select. What ends at the sides of the old picture goes on: the bar on top, the red
+// stripes and the rail. The two players' boxes, open there, are closed with their own slanted end,
+// turned over.
+namespace select {
+constexpr float kTurnRed = 100, kTurnBlue = 539;  // the middle of each closed box
+
+// Fills and stripes, which have no texture.
+void shape(Frame& frame, const Polygon& p) {
+    const auto v = corners(frame, p);
+    if (v.size() != 4)
+        return;
+    const auto is = [&](float a, float b) { return std::abs(a - b) < 1; };
+    const auto end = [&](float y, float at) {  // the slanted end, at this height
+        for (const auto& c : v)
+            if (is(c.y, y) && !is(c.x, at))
+                return c.x;
+        return at;
+    };
+    const float top = std::min(v[0].y, v[1].y), high = std::abs(v[0].y - v[1].y);
+    if (is(top, 32) && is(high, 31)) {
+        stretch(frame, p);
+        return;
+    }
+    if (is(high, 227)) {  // a stripe: further along its own way
+        for (auto& c : v) {
+            const float further = c.y > top + 1 ? 70.0f : -70.0f;
+            c.y += further;
+            c.x -= further * 392 / 227;
+        }
+        return;
+    }
+    for (auto& c : v) {
+        if (is(c.x, -11) && c.y > 80 && c.y < 156)
+            c.x = 2 * kTurnRed - end(c.y, -11);
+        else if (is(c.x, 640) && c.y > 338 && c.y < 414)
+            c.x = 2 * kTurnBlue - end(c.y, 640);
+    }
+}
+
+// The boxes' stone frames, from tiles of 64, and the rail, one picture 1024 wide.
+void picture(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
+    const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                   frame.vertices.begin() + p.first + p.count);
+    Run one;
+    measure(one, from);
+    const auto is = [](float a, float b) { return std::abs(a - b) < 1; };
+    const auto add = [&](const auto& move) {
+        auto extra = p;
+        extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+        extra.isp &= ~(3u << 27);
+        for (auto c : from) {
+            move(c);
+            frame.vertices.push_back(c);
+        }
+        out.push_back(extra);
+    };
+    if (is(one.x0, 0) && is(one.x1, 1024) && is(one.y1 - one.y0, 64)) {
+        float u0 = 0, u1 = 0;
+        for (const auto& c : from) (c.x < 1 ? u0 : u1) = c.u;
+        for (const bool left : {true, false})
+            add([&](Vertex& c) {
+                c.u = left ? u0 : u0 + (u1 - u0) * 638 / 1024;
+                c.x = left ? (c.x < 1 ? kSideLeft : 0) : (c.x < 1 ? 639 : kSideRight);
+            });
+        return;
+    }
+    if (!is(one.x1 - one.x0, 64) || !is(one.y1 - one.y0, 64))
+        return;
+    const auto on_grid = [&](float x, float y) {
+        const float across = (one.x0 - x) / 64, down = (one.y0 - y) / 64;
+        return across > -0.01f && across < 4.01f && down > -0.01f && down < 1.01f &&
+               std::abs(across - std::round(across)) < 0.01f &&
+               std::abs(down - std::round(down)) < 0.01f;
+    };
+    for (const auto& [x, y, turn] : {std::array{-38.0f, 32.0f, kTurnRed}, {358, 334, kTurnBlue}})
+        if (on_grid(x, y))
+            add([turn](Vertex& c) { c.x = 2 * turn - c.x; });
+}
+}  // namespace select
+
 // Where pieces were in the last picture, to tell what waits from what moves.
 class Still {
 public:
@@ -461,6 +562,11 @@ void widen(Frame& frame, std::uint32_t scene) {
         for (const auto& run : find_runs(frame, list)) {
             const auto pieces = std::span(list).subspan(run.first, run.count);
             const bool across = run.x0 <= kNear && run.x1 >= 640 - kNear;
+            if (scene == kSelect && !run.textured) {
+                select::shape(frame, pieces[0]);
+                out.push_back(pieces[0]);
+                continue;
+            }
             if (!run.textured) {
                 if (across || run.y1 - run.y0 >= 400)
                     stretch(frame, pieces[0]);
@@ -482,7 +588,14 @@ void widen(Frame& frame, std::uint32_t scene) {
                 for (const auto& p : pieces)
                     for (auto& c : corners(frame, p))
                         c.x += run.x0 + run.x1 < 640 ? -107.0f : 107.0f;
+            if (scene == kVersus && repeat_clouds(frame, list, run, out)) {
+                out.insert(out.end(), pieces.begin(), pieces.end());
+                continue;
+            }
             out.insert(out.end(), pieces.begin(), pieces.end());
+            if (scene == kSelect && depth > 0.0000665f && depth < 0.0000670f)
+                for (std::size_t i = run.first; i < run.first + run.count; ++i)
+                    select::picture(frame, list[i], out);
             if (fight && across)
                 for (std::size_t i = run.first; i < run.first + run.count; ++i)
                     lengthen(frame, list[i], out);
@@ -490,12 +603,15 @@ void widen(Frame& frame, std::uint32_t scene) {
             if (!run.upright)
                 continue;
             if (fight) {
-                // Stages have real art out there. What is made for the old picture has its size,
-                // and grows from its middle.
-                if (across && std::abs(run.x0 + run.x1 - 640) < kNear && run.x0 > kSideLeft &&
+                // Stages have real art out there. What is made for the old picture rushes at the
+                // player from its middle: clouds before a fight. They start larger.
+                if (across && std::abs(run.x0 + run.x1 - 640) < kNear && run.x0 > -200 &&
                     run.y0 <= kNear && run.y1 >= 480 - kNear && run.area > 0.7f * size)
-                    for (const float edge : {run.x0, run.x1})
-                        mirror(frame, list, run, edge, 0, out);
+                    for (const auto& p : pieces)
+                        for (auto& c : corners(frame, p)) {
+                            c.x = 320 + (c.x - 320) * (kSideRight - kSideLeft) / 640;
+                            c.y = 240 + (c.y - 240) * (kSideRight - kSideLeft) / 640;
+                        }
                 continue;
             }
             // The warning and the SEGA screen are lettering on one plain colour: that goes on. So

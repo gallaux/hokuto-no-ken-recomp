@@ -12,11 +12,13 @@
 #include "game/menu/engine.h"
 #include "game/menu/history.h"
 #include "game/menu/options.h"
+#include "game/menu/pictures.h"
 #include "game/menu/session.h"
 #include "game/menu/survival.h"
 #include "game/menu/testing.h"
 #include "game/menu/training.h"
 #include "game/native/native.h"
+#include "game/online/match.h"
 #include "game/online/screen.h"
 
 namespace hnk {
@@ -79,6 +81,16 @@ bool select_screen(const Ctx& c, Memory& m) {
         return m.read32(state + 272 + 4 * static_cast<std::uint32_t>(p)) != 0;
     };
 
+    // Only ARCADE has a clock. PS2 0x154760 does not count in the other modes, 0x1552b4 hides it.
+    if (console_edition && session.mode != Mode::kArcade) {
+        constexpr std::uint32_t kClock = 292, kClockSign = 148, kVisible = 38, kRoutine = 212;
+        m.write32(state + kClock, 600);
+        if (const auto sign = m.read32(state + kClockSign); is_ram(sign)) {
+            m.write8(sign + kVisible, 0);
+            m.write32(sign + kRoutine, 0);  // it writes the digits
+        }
+    }
+
     if (console_edition && session.join_second) {
         const int p = session.other();
         if (joined(m, p))
@@ -96,11 +108,13 @@ bool select_screen(const Ctx& c, Memory& m) {
             clear_pad(m, session.other());
     }
 
+    bool start_taken = false;  // it chooses Ken-Oh, so it does not leave as well
     for (int p = 0; p < 2; ++p) {
         const bool raoh =
             joined(m, p) && m.read32(state + 248 + 4 * static_cast<std::uint32_t>(p)) == kRaoh;
         if (!raoh || !kenoh_enabled)
             session.kenoh[p] = 0;
+        start_taken |= raoh && kenoh_enabled && !chosen(p);
         if (raoh && kenoh_enabled && !chosen(p) && (pressed(m, p) & kStart)) {
             m.write32(pad(p) + kPadPressed, pressed(m, p) & ~kStart);
             session.kenoh[p] ^= 1;
@@ -108,28 +122,37 @@ bool select_screen(const Ctx& c, Memory& m) {
         }
         if (raoh && kenoh_enabled && !chosen(p))
             text(c, m, session.kenoh[p] ? "KENOH" : "START: KENOH", p ? 488.0f : 8.0f,
-                 p ? 312.0f : 156.0f, 31, session.kenoh[p] ? 0xffff4040u : kGrey);
+                 p ? 312.0f : 161.0f, 31, session.kenoh[p] ? 0xffff4040u : kGrey);
     }
     if (!console_edition || !session.two_sided() || (chosen(0) && chosen(1)))
         return false;
 
-    if ((pressed(m, 0) | pressed(m, 1)) & kStart)
+    if (!start_taken && (pressed(m, 0) | pressed(m, 1)) & kStart)
         return true;
+    // PS2 0x1531c4: Select turns the choice of the stage on and off, left and right work while it
+    // is on.
+    const auto select = coin_switches();
+    const auto fresh = select & ~static_cast<unsigned>(session.select_held);
+    session.select_held = static_cast<std::int32_t>(select);
     for (int p = 0; p < 2; ++p) {
         if (session.picks_both() && p != session.human)
             continue;
         const auto keys = pressed(m, p) & (kLeft | kRight);
-        if (!keys)
+        if (fresh >> p & 1)
+            session.stage = session.stage < 0 ? 0 : -1;
+        else if (session.stage >= 0 && keys)
+            session.stage = (session.stage + (keys & kRight ? 1 : kStages)) % (kStages + 1);
+        else
             continue;
-        const int count = kStages + 2;
-        session.stage = (session.stage + 1 + (keys & kRight ? 1 : count - 1)) % count - 1;
         play(c, m, kMove);
     }
-    centred(c, m,
-            session.stage < 0 ? "< STAGE SELECT >"
-                              : kStageNames[static_cast<std::size_t>(session.stage)],
-            452, 31);
-    text(c, m, "START: MENU", 496, 452, 31, kGrey);
+    const bool stage = session.stage >= 0;
+    text(c, m, stage ? kStageNames[static_cast<std::size_t>(session.stage)] : "STAGE SELECT",
+         stage ? 20.0f : 76.0f, 425, 31);
+    if (!stage)
+        draw_small(c, m, "SELECT", 5, 426, 31);
+    if (!start_taken)
+        text(c, m, "START: MENU", 496, 452, 31, kGrey);
     return false;
 }
 

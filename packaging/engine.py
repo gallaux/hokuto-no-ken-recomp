@@ -53,6 +53,27 @@ def wrapper(zig: Path, tool: str) -> Path:
     return path
 
 
+def mac_compiler(zig: Path, tool: str) -> Path:
+    """zig, without the folder of Apple's headers that CMake insists on: zig has its own, and a player's Mac may have none."""
+    path = BUILD / 'tools' / tool
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"""#!/bin/sh
+skip=
+for word do
+    shift
+    if [ -n "$skip" ]; then skip=; continue; fi
+    case $word in
+        -isysroot | -arch) skip=1 ;;
+        -mmacosx-version-min=*) ;;
+        *) set -- "$@" "$word" ;;
+    esac
+done
+exec "{zig}" {tool} "$@"
+""")
+    path.chmod(0o755)
+    return path
+
+
 def configure(zig: Path, sdl: Path) -> None:
     flags = f'-target {target()} -fno-sanitize=all -w'
     crc = tomllib.loads((ROOT / 'game' / 'cartridge.toml').read_text(encoding='utf-8'))['payload_crc32']
@@ -61,11 +82,12 @@ def configure(zig: Path, sdl: Path) -> None:
                '-DAW_FRAMEWORK_DLL=OFF', f'-DAW_MINGW_WIN7={"ON" if WINDOWS else "OFF"}', f'-DAW_PAYLOAD_CRC32={crc}',
                f'-DCMAKE_C_FLAGS={flags}', f'-DCMAKE_CXX_FLAGS={flags}', f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}',
                f'-DCMAKE_AR={wrapper(zig, "ar").as_posix()}', f'-DCMAKE_RANLIB={wrapper(zig, "ranlib").as_posix()}']
-    if MAC:
-        command.append('-DCMAKE_OSX_SYSROOT=')  # zig has its own; a player's Mac may have none
     if WINDOWS:
         command.append(f'-DCMAKE_RC_COMPILER={wrapper(zig, "rc").as_posix()}')
-    subprocess.run(command, check=True, env={**os.environ, 'CC': f'{zig.as_posix()} cc', 'CXX': f'{zig.as_posix()} c++'})
+    compilers = {'CC': f'{zig.as_posix()} cc', 'CXX': f'{zig.as_posix()} c++'}
+    if MAC:
+        compilers = {'CC': str(mac_compiler(zig, 'cc')), 'CXX': str(mac_compiler(zig, 'c++'))}
+    subprocess.run(command, check=True, env={**os.environ, **compilers})
 
 
 def words(text: str) -> list[str]:
@@ -81,9 +103,13 @@ def commands() -> tuple[list[str], list[str]]:
     return words(one), words(link)
 
 
+def compiler_end(command: list[str]) -> int:
+    return next(i for i, word in enumerate(command) if word == 'c++' or word.endswith('/c++')) + 1
+
+
 def compile_flags(command: list[str]) -> list[str]:
     kept, skip = [], False
-    for word in command[command.index('c++') + 1:]:
+    for word in command[compiler_end(command):]:
         if skip or word in ('-o', '-c', '-MT', '-MF', '-isystem'):
             skip = not skip
         elif word == '-target' or word.startswith(('-D', '-O', '-f', '-std', '-w')) or word == target():
@@ -106,7 +132,7 @@ def link_words(command: list[str], out: Path) -> list[str]:
     """The same command, with our files from where they will be."""
     kept: list[str] = ['c++']
     done: dict[Path, str] = {}
-    rest = iter(command[command.index('c++') + 1:])
+    rest = iter(command[compiler_end(command):])
     for word in rest:
         if word == '-o':
             next(rest)

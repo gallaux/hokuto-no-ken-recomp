@@ -79,9 +79,9 @@ def startup():
 
 def modes():
     fight = mash(2600, 7400)
-    yield Job('v1', 7500, keys('down@1000 a@1040 a@1400 right@1480 right@1520 a@1600') + fight,
+    yield Job('v1', 7500, keys('down@1000 a@1040 a@1400 coin@1450 right@1480 right@1520 a@1600') + fight,
               visits(SELECT, VERSUS, FIGHT, SELECT), env=QUICK, every=50)  # VS CPU, stage 2
-    yield Job('v2', 7500, keys('down@1000 down@1040 a@1080 right@1400 a@1480 p2a@1560') + fight,
+    yield Job('v2', 7500, keys('down@1000 down@1040 a@1080 coin@1380 right@1400 a@1480 p2a@1560') + fight,
               visits(SELECT, VERSUS, FIGHT, SELECT), env=QUICK, every=50)  # VS 2P
     yield Job('v3', 5500, keys('a@1000 down@1420 start@1480 a@1540') + [k for i, f in enumerate(range(3200, 5400, 22)) for k in (f'right@{f}', f'{"aybx"[i % 4]}@{f + 3}')],
               both(visits(SELECT, VERSUS, FIGHT), says('kenoh strength')), env={'HNK_ROUND_FRAMES': '600'}, every=50)
@@ -495,6 +495,11 @@ def picking():
     for name, way in menu.items():
         yield Job(f'pick_{name}', 4000, keys(way + ' down@1500 down@1520 p2down@1560 a@1640 down@1720 down@1740 down@1760 a@1880 a@1960'),
                   who(2, 4), env={'HNK_ACTS': 'x'})
+    # Only ARCADE has a clock there. On Raoh Start chooses Ken-Oh, elsewhere it leaves.
+    yield Job('select_waits', 2300, keys('down@1000 down@1040 a@1080'), ends_with(SELECT))
+    yield Job('select_clock', 2600, keys('a@1000'), visits(SELECT, VERSUS))
+    yield Job('select_kenoh', 1700, keys('down@1000 down@1040 a@1080 start@1500'), ends_with(SELECT))
+    yield Job('select_leave', 1900, keys('down@1000 down@1040 a@1080 p2down@1460 start@1540'), ends_with(SELECT, TITLE))
 
 
 def waits(r):
