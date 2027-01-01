@@ -3,6 +3,7 @@
 key = 0xC2
 payload_offset = 0x100
 payload_size = 0x30EFE0
+payload_crc32 = 0xEBC5A038
 
 [[chips]]
 name = "ax1901p01.ic18"

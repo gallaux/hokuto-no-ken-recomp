@@ -5,6 +5,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -24,6 +25,7 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - run: python tools/hnk/check_clean.py --no-game
+      - run: pip install -q check-jsonschema && check-jsonschema --schemafile https://recomplauncher.com/schema/recomplauncher.json recomplauncher.json
 
   windows:
     needs: clean
@@ -87,3 +89,91 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then start="xvfb-run -a $start"; fi
           DREAM_HIDDEN=1 $start 2>&1 | tee start.log | head -40
           grep -q "renderer: OpenGL 3.3" start.log && grep -q "stop: frame limit" start.log
+
+  packages:
+    # What players download. Each holds a compiler, Python and Node.js, and our part ready made, and makes the game from the player's own
+    # copy. Never a finished program: it would contain the game.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: clean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-x64, on: windows-latest }
+          - { system: linux-x64, on: ubuntu-22.04 }
+          - { system: macos-arm64, on: macos-latest }
+          - { system: macos-x64, on: macos-15-intel }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 60
+    defaults:
+      run: { shell: bash }
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - name: What SDL3 is built with
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ninja-build libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev desktop-file-utils xvfb libgl1-mesa-dri
+      - name: Ninja
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - name: Ninja
+        if: runner.os == 'Windows'
+        run: command -v ninja || choco install -y ninja
+      - name: SDL3
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            curl -fsSL -o sdl.zip "https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-devel-$SDL-VC.zip"
+            7z x -y -osdl-vc sdl.zip > /dev/null && mkdir -p build && mv "sdl-vc/SDL3-$SDL" build/sdl && rm -r sdl.zip sdl-vc
+          else
+            sh packaging/sdl.sh "$PWD/build/sdl"
+          fi
+      - name: Filters
+        if: runner.os == 'Linux' || matrix.system == 'macos-x64'
+        run: sh packaging/filters.sh "$PWD/build/filters"
+      - name: Our part, with zig
+        run: |
+          python tools/hnk/stub.py
+          python packaging/release.py ${{ matrix.system }} --zig build/zig-tool
+          python packaging/engine.py build/zig-tool/zig* engine --sdl build/sdl
+      - run: python packaging/release.py ${{ matrix.system }} "${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}" build/release ${{ (runner.os == 'Linux' || matrix.system == 'macos-x64') && '--filters build/filters' || '' }}
+      - name: Try it
+        run: |
+          mkdir "$RUNNER_TEMP/a player" && cd "$RUNNER_TEMP/a player"
+          case "$RUNNER_OS" in
+            Linux) "$GITHUB_WORKSPACE"/build/release/*.AppImage --appimage-extract > /dev/null ;;
+            macOS) ditto -xk "$GITHUB_WORKSPACE"/build/release/*.zip . ;;
+            Windows) 7z x -y "$GITHUB_WORKSPACE"/build/release/*.zip > /dev/null ;;
+          esac
+          for folder in *; do [ -d "$folder" ] && python "$GITHUB_WORKSPACE/packaging/check.py" "$folder"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.system }}
+          path: |
+            build/release/*.zip
+            build/release/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    # a tag v1.2.3 makes a release, with docs/releases/v1.2.3.md as its text
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [packages, windows, unix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" files/*.zip files/*.AppImage --verify-tag --title "Fist of the North Star Recomp $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

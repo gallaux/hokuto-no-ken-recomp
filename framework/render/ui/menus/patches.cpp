@@ -81,6 +81,9 @@ void ImGuiOverlay::draw_patches_page(Actions& actions, float scale, PatchPage gr
         }
     }
 
+    if (!cheats && !match_mode_)
+        draw_game_speed(scale);
+
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();

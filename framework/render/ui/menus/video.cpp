@@ -53,6 +53,22 @@ constexpr std::array kSpeeds{25, 50, 60, 70, 80, 90, 100, 110, 120, 130, 150, 17
 
 }  // namespace
 
+// Not about the picture, so it is on the page of what changes the game.
+void ImGuiOverlay::draw_game_speed(float scale) {
+    std::vector<std::string> names;
+    int current = 6;
+    for (std::size_t i = 0; i < kSpeeds.size(); ++i) {
+        names.push_back(std::to_string(kSpeeds[i]) + "%");
+        if (kSpeeds[i] == speed_)
+            current = static_cast<int>(i);
+    }
+    if (const auto next =
+            choice_row("##game_speed", i18n::tr("menu.speed"), scale, names, current)) {
+        speed_ = kSpeeds[static_cast<std::size_t>(*next)];
+        save_config_toml();
+    }
+}
+
 ImGuiOverlay::Display ImGuiOverlay::display() const {
     const auto filter = video_filter();
     std::lock_guard lock(mutex_);
@@ -185,21 +201,6 @@ void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
         stretch_ = *stretch;
         save_config_toml();
         actions.presentation_changed = true;
-    }
-
-    if (!match_mode_) {
-        std::vector<std::string> names;
-        int current = 6;
-        for (std::size_t i = 0; i < kSpeeds.size(); ++i) {
-            names.push_back(std::to_string(kSpeeds[i]) + "%");
-            if (kSpeeds[i] == speed_)
-                current = static_cast<int>(i);
-        }
-        if (const auto next =
-                choice_row("##game_speed", i18n::tr("video.speed"), scale, names, current)) {
-            speed_ = kSpeeds[static_cast<std::size_t>(*next)];
-            save_config_toml();
-        }
     }
 
     ImGui::Spacing();

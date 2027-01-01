@@ -1,0 +1,496 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Fist of the North Star",
+  "repo": "gallaux/hokuto-no-ken-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "The arcade game: fotns.zip",
+      "help": "Translated and compiled from your copy, once, on this computer. Alone it gives you the Arcade edition.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "zip"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ps2",
+      "label": "The PS2 game (Japan, SLPM-66660): its .iso image",
+      "help": "Adds the Console edition: VS, Training, Survival, History, online play, cleaner pictures and stereo music.",
+      "role": "other",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "english",
+      "label": "wakabayashy's English translation: HNK_ENGLISH_RC01.zip",
+      "help": "Only if this computer is offline. Otherwise it is fetched from its author's page by itself: github.com/wakabayashy/Hokuto-No-Ken-PS2-English",
+      "role": "other",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "zip"
+          ]
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "HokutoRecomp.exe",
+      "HokutoRecomp.AppImage",
+      "HokutoRecomp.app"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:game}",
+      "--ps2={input:ps2}",
+      "--english={input:english}",
+      "--data",
+      "{data}"
+    ],
+    "label": "Making the game from your copy (some minutes, only once)",
+    "done": [
+      "{data}/ready.txt"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": [
+      "HokutoRecomp.exe",
+      "HokutoRecomp.AppImage",
+      "HokutoRecomp.app"
+    ],
+    "args": [
+      "--play",
+      "--data",
+      "{data}"
+    ],
+    "opens": "game"
+  },
+  "saves": [
+    "{data}/local/config.toml",
+    "{data}/local/console_options.txt",
+    "{data}/local/controllers.txt",
+    "{data}/local/history.txt",
+    "{data}/local/survival_ranking.txt",
+    "{data}/local/nvram/",
+    "{data}/local/states/"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [
+        {
+          "path": "{data}/local/config.toml"
+        }
+      ]
+    },
+    {
+      "id": "game",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/local/console_options.txt"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "edition",
+      "label": "Edition",
+      "group": "Game",
+      "help": "Arcade is the original machine, coins included. Console needs your PS2 disc.",
+      "choices": [
+        {
+          "label": "Console",
+          "set": {
+            "patches/edition": "0"
+          }
+        },
+        {
+          "label": "Arcade",
+          "set": {
+            "patches/edition": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "patches/edition": "0"
+      }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen",
+      "group": "Display",
+      "help": "Fights show more of the stage, and the fight area is as wide as the picture. The original games are 4:3.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/widescreen": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/widescreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/widescreen": "true"
+      }
+    },
+    {
+      "id": "screen",
+      "label": "Screen Mode",
+      "group": "Display",
+      "help": "F11 switches in the game. Always full in Big Picture mode.",
+      "choices": [
+        {
+          "label": "Window",
+          "set": {
+            "video/screen": "0"
+          }
+        },
+        {
+          "label": "Borderless",
+          "set": {
+            "video/screen": "1"
+          }
+        },
+        {
+          "label": "Full Screen",
+          "set": {
+            "video/screen": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "video/screen": "0"
+      }
+    },
+    {
+      "id": "filter",
+      "label": "Filter",
+      "group": "Display",
+      "help": "The look of an old screen. Royale is the finest and the slowest.",
+      "choices": [
+        {
+          "label": "None",
+          "set": {
+            "video/filter": "\"original\""
+          }
+        },
+        {
+          "label": "CRT Geom",
+          "set": {
+            "video/filter": "\"crt_geom\""
+          }
+        },
+        {
+          "label": "CRT Lottes",
+          "set": {
+            "video/filter": "\"crt_lottes\""
+          }
+        },
+        {
+          "label": "CRT Royale",
+          "set": {
+            "video/filter": "\"crt_royale\""
+          }
+        },
+        {
+          "label": "CRT Guest",
+          "set": {
+            "video/filter": "\"crt_guest\""
+          }
+        },
+        {
+          "label": "CRT Light",
+          "set": {
+            "video/filter": "\"crt_light\""
+          }
+        },
+        {
+          "label": "CRT DOS Clean",
+          "set": {
+            "video/filter": "\"crt_dos_clean\""
+          }
+        },
+        {
+          "label": "CRT DOS Dirty",
+          "set": {
+            "video/filter": "\"crt_dos_dirty\""
+          }
+        },
+        {
+          "label": "CRT DOS Lines",
+          "set": {
+            "video/filter": "\"crt_dos_scanlines\""
+          }
+        },
+        {
+          "label": "Scanlines",
+          "set": {
+            "video/filter": "\"scanlines\""
+          }
+        },
+        {
+          "label": "Scanlines Strong",
+          "set": {
+            "video/filter": "\"scanlines_strong\""
+          }
+        },
+        {
+          "label": "Scanlines OSSC",
+          "set": {
+            "video/filter": "\"scanlines_ossc\""
+          }
+        },
+        {
+          "label": "Scanlines Dark",
+          "set": {
+            "video/filter": "\"scanlines_dark\""
+          }
+        },
+        {
+          "label": "xBRZ",
+          "set": {
+            "video/filter": "\"xbrz_screen\""
+          }
+        },
+        {
+          "label": "ScaleFX",
+          "set": {
+            "video/filter": "\"scalefx\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/filter": "\"original\""
+      }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "group": "Game",
+      "in": "game",
+      "choices": [
+        {
+          "label": "Japanese",
+          "set": {
+            "language": "0"
+          }
+        },
+        {
+          "label": "English",
+          "set": {
+            "language": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "language": "1"
+      }
+    },
+    {
+      "id": "level",
+      "label": "Difficulty",
+      "group": "Game",
+      "in": "game",
+      "choices": [
+        {
+          "label": "1",
+          "set": {
+            "level": "0"
+          }
+        },
+        {
+          "label": "2",
+          "set": {
+            "level": "1"
+          }
+        },
+        {
+          "label": "3",
+          "set": {
+            "level": "2"
+          }
+        },
+        {
+          "label": "4",
+          "set": {
+            "level": "3"
+          }
+        },
+        {
+          "label": "5",
+          "set": {
+            "level": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "level": "2"
+      }
+    },
+    {
+      "id": "balance",
+      "label": "Balance",
+      "group": "Extra",
+      "in": "game",
+      "help": "The PS2 changed five fighters.",
+      "choices": [
+        {
+          "label": "Arcade",
+          "set": {
+            "ps2_balance": "0"
+          }
+        },
+        {
+          "label": "PS2",
+          "set": {
+            "ps2_balance": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "ps2_balance": "0"
+      }
+    },
+    {
+      "id": "kenoh",
+      "label": "Ken-Oh",
+      "group": "Extra",
+      "in": "game",
+      "help": "Press Start on Raoh at the character select.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "playable_kenoh": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "playable_kenoh": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "playable_kenoh": "1"
+      }
+    },
+    {
+      "id": "history",
+      "label": "All History Pictures",
+      "group": "Extra",
+      "in": "game",
+      "help": "Open from the start, instead of earned.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "history_open": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "history_open": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "history_open": "0"
+      }
+    },
+    {
+      "id": "clear_text",
+      "label": "Clear Menu Text",
+      "group": "Display",
+      "in": "game",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "clear_text": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "clear_text": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "clear_text": "0"
+      }
+    }
+  ],
+  "folders": {
+    "logs": [
+      {
+        "path": "{data}/local/logs"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}/local"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Open Saves",
+      "open": "saves"
+    }
+  ],
+  "exit_codes": {
+    "20": "The game isn't made yet. Press Set Up on the game's page and pick your copy."
+  },
+  "looks": {
+    "allowed": false,
+    "reason": "The game has its own filters, in its settings."
+  },
+  "system": {
+    "windows": {
+      "version": "10.0.18362",
+      "graphics": {
+        "opengl": "3.3"
+      }
+    },
+    "linux": {
+      "glibc": "2.35",
+      "graphics": {
+        "opengl": "3.3"
+      }
+    },
+    "macos": {
+      "version": "13.3",
+      "graphics": {
+        "opengl": "3.3"
+      }
+    }
+  }
+}

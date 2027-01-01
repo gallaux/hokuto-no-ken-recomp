@@ -1,8 +1,9 @@
 set(_gekko "${DREAM_ROOT}/third_party/GekkoNet/GekkoLib")
 file(GLOB _sources CONFIGURE_DEPENDS "${_gekko}/src/*.cpp")
 add_library(dream_gekko STATIC ${_sources})
-target_include_directories(dream_gekko SYSTEM PUBLIC "${_gekko}/include"
-  PRIVATE "${_gekko}/include/private" "${_gekko}/thirdparty")
+target_include_directories(dream_gekko SYSTEM PUBLIC "${_gekko}/include")
+# Not SYSTEM: MinGW has a storage.h too, which zig finds first.
+target_include_directories(dream_gekko PRIVATE "${_gekko}/include/private" "${_gekko}/thirdparty")
 target_compile_definitions(dream_gekko PUBLIC GEKKONET_STATIC GEKKONET_NO_ASIO PRIVATE NOMINMAX)
 if(MSVC)
   target_compile_options(dream_gekko PRIVATE /Zc:__cplusplus /utf-8)

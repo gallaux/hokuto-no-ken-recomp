@@ -47,6 +47,8 @@ game/suggested.toml
 build/
 build-*/
 /sdl/
+/engine/
+/recompdata/
 /start.log
 dist/
 out/

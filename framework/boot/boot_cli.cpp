@@ -221,6 +221,8 @@ ParseResult parse_boot_args(int argc, char** argv, BootOptions& opt) {
             opt.no_native = true;
         else if (!std::strcmp(argv[i], "--framebuffer-writeback"))
             opt.writeback = true;
+        else if (!std::strcmp(argv[i], "--fullscreen"))
+            opt.fullscreen = true;
         else if (!std::strcmp(argv[i], "--fps"))
             opt.start_with_fps = true;
         else if (!std::strcmp(argv[i], "--suggest-config") && i + 1 < argc)

@@ -54,6 +54,8 @@ bool WindowRun::open(const BootProfile& profile) {
         if (arcade)
             candidate->imgui.set_arcade_settings(arcade->entries());
         candidate->imgui.set_config_path(profile.settings_path.string());
+        if (opt.fullscreen)
+            candidate->window.set_screen_mode(1);
         candidate->show_fps = session.show_fps.value_or(opt.start_with_fps);
         candidate->shot_presented = opt.shot_presented;
         candidate->window.set_present_mode(opt.present_mode);

@@ -63,7 +63,9 @@ if(AW_MINGW_BUILD)
      (DREAM_RENDERER AND NOT DREAM_OPENGL))
     message(FATAL_ERROR "Use MinGW GCC or Clang, with OpenGL or in headless mode")
   endif()
-  execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -dumpmachine
+  # "zig c++" is a compiler and its first argument, and needs the target to answer.
+  separate_arguments(_first NATIVE_COMMAND "${CMAKE_CXX_COMPILER_ARG1} ${CMAKE_CXX_FLAGS}")
+  execute_process(COMMAND "${CMAKE_CXX_COMPILER}" ${_first} -dumpmachine
     OUTPUT_VARIABLE _triple OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
   if(_triple MATCHES "^i[3-6]86-")
     add_compile_options(-msse2 -mfpmath=sse)

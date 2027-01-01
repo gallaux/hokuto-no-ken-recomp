@@ -1,5 +1,5 @@
-"""Draws docs/images/banner.png: the Big Dipper, the seven stars of the north, and the star beside it. Nothing of the game is in it.
-Needs Pillow and NumPy, and a heavy font: banner.py FONT.ttf"""
+"""Draws docs/images/banner.png and packaging/icon.png: the Big Dipper, the seven stars of the north, and the star beside it. Nothing of the
+game is in them. Needs Pillow and NumPy, and a heavy font: banner.py FONT.ttf"""
 
 from __future__ import annotations
 
@@ -41,14 +41,29 @@ def shine(picture: Image.Image, at: tuple[int, int], size: float, colour: tuple[
     return Image.fromarray(np.clip(np.asarray(picture) + light[..., None] * np.array(colour), 0, 255).astype(np.uint8))
 
 
-def main() -> None:
+def stars(down: int = 0) -> Image.Image:
     picture = sky()
     draw = ImageDraw.Draw(picture, 'RGBA')
+    at = [(x, y + down) for x, y in DIPPER]
     for a, b in LINES:
-        draw.line([c * BIG for c in (*DIPPER[a], *DIPPER[b])], fill=(150, 190, 255, 90), width=3)
-    for star in DIPPER:
+        draw.line([c * BIG for c in (*at[a], *at[b])], fill=(150, 190, 255, 90), width=3)
+    for star in at:
         picture = shine(picture, star, 9, (190, 215, 255))
-    picture = shine(picture, OMEN, 5, (255, 70, 50))
+    return shine(picture, (OMEN[0], OMEN[1] + down), 5, (255, 70, 50))
+
+
+def icon() -> None:
+    """The stars alone, in a square with round corners."""
+    whole = stars(down=46).crop((32 * BIG, 0, 392 * BIG, HIGH * BIG)).resize((1024, 1024), Image.Resampling.LANCZOS)
+    shape = Image.new('L', whole.size)
+    ImageDraw.Draw(shape).rounded_rectangle((0, 0, 1023, 1023), 200, fill=255)
+    whole.putalpha(shape)
+    whole.resize((256, 256), Image.Resampling.LANCZOS).save(Path(__file__).with_name('icon.png'), optimize=True)
+
+
+def main() -> None:
+    icon()
+    picture = stars()
 
     def text(words: str, size: int, at: tuple[int, int], top: tuple, bottom: tuple, space: int = 0) -> None:
         font = ImageFont.truetype(sys.argv[1], size * BIG)

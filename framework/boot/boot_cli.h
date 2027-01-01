@@ -65,6 +65,7 @@ struct BootOptions {
     bool accurate_load = false;
     bool no_native = false;
     bool start_with_fps = false;
+    bool fullscreen = false;  // whatever the settings say
     bool mask_segment = false;
     bool audio = false;
     bool no_audio = false;

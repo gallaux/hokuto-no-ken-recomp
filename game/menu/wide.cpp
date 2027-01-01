@@ -335,6 +335,65 @@ void mirror(Frame& frame, const std::vector<Polygon>& list, const Run& run, floa
     }
 }
 
+// The title. What mirror() added shows its trick: everything is there twice. So, over the sky at
+// either side comes other sky: a column of tiles from the far side, moved down, and over that one
+// from this side, moved further. Each fades in on its way out and goes on turned over, up, down and
+// outwards, so that no edge shows.
+void vary_sky(Frame& frame, const std::vector<Polygon>& list, const Run& run,
+              std::vector<Polygon>& out) {
+    constexpr float kTile = 64, kTall = 512;
+    struct Layer {
+        bool far_side;
+        float at;  // where it begins, from the edge outwards
+        float down;
+        bool fades, turned;
+    };
+    constexpr std::array kLayers{Layer{true, 0, 150, true, false},
+                                 Layer{true, kTile, 150, false, true},
+                                 Layer{false, kTile, 330, true, false}};
+    for (const bool left : {true, false})
+        for (const auto& layer : kLayers)
+            for (std::size_t i = run.first; i < run.first + run.count; ++i) {
+                const std::vector<Vertex> from(
+                    frame.vertices.begin() + list[i].first,
+                    frame.vertices.begin() + list[i].first + list[i].count);
+                float x0 = 1e9f, y0 = 1e9f;
+                for (const auto& c : from) x0 = std::min(x0, c.x), y0 = std::min(y0, c.y);
+                if (std::abs(x0 - (left == layer.far_side ? 640 - kTile : 0)) > 1)
+                    continue;
+                const float down = layer.down + (left ? 0 : 85);
+                for (const bool upside_down : {false, true})
+                    for (const float round : {-2 * kTall, 0.0f}) {
+                        const float top = down + round + (upside_down ? -y0 - kTile : y0);
+                        if (top > 480 || top < -kTile)
+                            continue;
+                        auto p = list[i];
+                        p.first = static_cast<std::uint32_t>(frame.vertices.size());
+                        p.isp &= ~(3u << 27);
+                        for (auto c : from) {
+                            const float across = c.x - x0, along = c.y - y0;
+                            const float step = left != layer.turned ? kTile - across : across;
+                            c.x = left ? -layer.at - step : 640 + layer.at + step;
+                            c.y = top + (upside_down ? kTile - along : along);
+                            if (layer.fades && step < kTile / 2)
+                                c.base &= 0xffffff;
+                            frame.vertices.push_back(c);
+                        }
+                        out.push_back(p);
+                    }
+            }
+}
+
+// And flames that were turned over get wider and lower on their way out.
+void vary_flames(Frame& frame, std::span<const Polygon> added) {
+    for (const auto& p : added)
+        for (auto& c : corners(frame, p)) {
+            const float edge = c.x < 320 ? 0.0f : 640.0f, by = std::abs(c.x - edge);
+            c.x = edge + (c.x - edge) * 1.4f;
+            c.y = 480 - (480 - c.y) * std::max(0.55f, 1 - by / 230);
+        }
+}
+
 // Where pieces were in the last picture, to tell what waits from what moves.
 class Still {
 public:
@@ -451,17 +510,22 @@ void widen(Frame& frame, std::uint32_t scene) {
             // The city behind the character select is cut from a wider sheet that is empty from
             // here on.
             const float right_edge = scene == kSelect && background && run.x1 > 1000 ? 640 : run.x1;
+            const bool sky = scene == kTitle && run.count > 40;
             for (const bool left : {true, false}) {
                 const float edge = left ? run.x0 : right_edge;
                 if (left ? edge > kNear || edge < kSideLeft
                          : edge < 640 - kNear || edge > kSideRight)
                     continue;
-                if (background && !bar)
-                    mirror(frame, list, run, edge,
-                           scene == kTitle && run.count > 40 ? kLogoFree : 0, out);
-                else if (bar && std::abs(edge - (left ? 0 : 640)) <= kNear)
+                if (background && !bar) {
+                    const auto before = out.size();
+                    mirror(frame, list, run, edge, sky ? kLogoFree : 0, out);
+                    if (scene == kTitle && !sky)
+                        vary_flames(frame, std::span(out).subspan(before));
+                } else if (bar && std::abs(edge - (left ? 0 : 640)) <= kNear)
                     for (const auto& p : pieces) smear(frame, p, edge, out);
             }
+            if (sky && background && run.x0 > -1 && run.x1 < 641)
+                vary_sky(frame, list, run, out);
         }
         list = std::move(out);
     }

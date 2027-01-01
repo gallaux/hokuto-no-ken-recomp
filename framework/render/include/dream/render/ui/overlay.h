@@ -185,6 +185,7 @@ private:
     void apply_scaled_style(float scale);
     float update_ui_scale();
     void draw_fps_corner(float scale, double fps, double speed);
+    void draw_game_speed(float scale);
     void load_cjk_font();
     void load_config_toml();
     void load_patches_from_file(const std::string& path);

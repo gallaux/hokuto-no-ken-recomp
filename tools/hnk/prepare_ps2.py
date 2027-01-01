@@ -31,6 +31,45 @@ def decrypt(cart: dict, roms: Path, out: Path) -> None:
     out.write_bytes(awdec.AWCipher(cart["key"]).decrypt_bytes(bytes(image)))
 
 
+UNKNOWN = "this is not a Hokuto no Ken PS2 disc (SLPM-66660, Japanese or fan-translated) this port knows"
+
+
+class WrongDisc(Exception):
+    pass
+
+
+def is_known(iso: Path) -> bool:
+    with iso.open("rb") as f:
+        f.seek(INDEX[0] * 2048)
+        return hashlib.md5(f.read(INDEX[1])).hexdigest() == INDEX[2]
+
+
+def make(iso: Path, english: Path | None, roms: Path, out: Path, node: str = "node") -> None:
+    """Writes the three .pak files. `english` is the translation's zip."""
+    if not is_known(iso):
+        raise WrongDisc(UNKNOWN)
+    patch = english_patch.Patch(english) if english else None
+    if patch and patch.already_on(iso):
+        print("this disc is already in English: its PS2 menus will have no Japanese")
+        patch = None
+    if not english:
+        print(f"no English patch given: PS2 menus keep the disc's own language. It is at {english_patch.URL}")
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        cart = Path(tmp) / "cart.bin"
+        decrypt(load_cartridge(ROOT / "game" / "cartridge.toml"), roms, cart)
+        here = Path(__file__).parent
+        folder = [str(patch.unpack(Path(tmp) / "english"))] if patch else []
+        # Three programs that do not need each other.
+        commands = [[node, str(here / "build_pack.js"), str(cart), str(iso), str(out / "art.pak")],
+                    [node, str(here / "build_menu.js"), str(out / "menu.pak"), str(iso), *folder],
+                    [sys.executable, "-B", str(here / "build_music.py"), str(cart), str(iso), str(out / "music.pak")]]
+        running = [subprocess.Popen(c) for c in commands]
+        failed = [c[1] for c, r in zip(commands, running) if r.wait()]
+        if failed:
+            raise RuntimeError(f"failed: {', '.join(Path(f).name for f in failed)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--iso", required=True, type=Path)
@@ -44,32 +83,13 @@ def main() -> int:
         ap.error(f"there is no file {a.iso}")
     if not shutil.which("node"):
         ap.error("Node.js is needed for this step: https://nodejs.org")
-    with a.iso.open("rb") as f:
-        f.seek(INDEX[0] * 2048)
-        if hashlib.md5(f.read(INDEX[1])).hexdigest() != INDEX[2]:
-            ap.error("this is not a Hokuto no Ken PS2 disc (SLPM-66660, Japanese or fan-translated) this port knows")
     beside = a.iso.resolve().parent / english_patch.NAME
     try:
         if a.download_patch and not beside.is_file():
             english_patch.download(beside)
-        source = a.patch or (beside if beside.is_file() else None)
-        patch = english_patch.Patch(source) if source else None
-        if patch and patch.already_on(a.iso):
-            print("this disc is already in English: its PS2 menus will have no Japanese")
-            patch = None
-    except (english_patch.PatchError, OSError) as e:
+        make(a.iso, a.patch or (beside if beside.is_file() else None), a.roms, a.out)
+    except (WrongDisc, english_patch.PatchError, OSError, RuntimeError) as e:
         ap.error(str(e))
-    if not source:
-        print(f"no English patch given: PS2 menus keep the disc's own language. It is at {english_patch.URL}")
-    a.out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        cart = Path(tmp) / "cart.bin"
-        decrypt(load_cartridge(ROOT / "game" / "cartridge.toml"), a.roms, cart)
-        here = Path(__file__).parent
-        subprocess.run(["node", str(here / "build_pack.js"), str(cart), str(a.iso), str(a.out / "art.pak")], check=True)
-        folder = [str(patch.unpack(Path(tmp) / "english"))] if patch else []
-        subprocess.run(["node", str(here / "build_menu.js"), str(a.out / "menu.pak"), str(a.iso), *folder], check=True)
-        subprocess.run([sys.executable, str(here / "build_music.py"), str(cart), str(a.iso), str(a.out / "music.pak")], check=True)
     return 0
 
 

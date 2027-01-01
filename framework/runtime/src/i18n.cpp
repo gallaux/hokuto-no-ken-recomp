@@ -189,7 +189,7 @@ constexpr BuiltinRow kBuiltin[] = {
     {"video.filter_sprite_xbrz", "xBrz", "xBrz", "xBrz"},
     {"video.crop", "Crop to {0}p", "裁剪画面为{0}p", "裁剪畫面為{0}p"},
     {"video.widescreen", "Widescreen (16:9)", "宽屏 (16:9)", "寬螢幕 (16:9)"},
-    {"video.speed", "Game Speed", "游戏速度", "遊戲速度"},
+    {"menu.speed", "Game Speed", "游戏速度", "遊戲速度"},
     {"video.stretch", "Stretch to Window", "拉伸画面", "拉伸畫面"},
     {"video.crop_locked", "Locked to 480p", "锁定为 480p", "鎖定為 480p"},
     {"video.hint", "←/→ Change   Enter Select   Esc Back", "←/→ 调整   Enter 选择   Esc 返回",

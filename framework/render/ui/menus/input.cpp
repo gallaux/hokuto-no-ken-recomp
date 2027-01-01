@@ -99,8 +99,7 @@ void ImGuiOverlay::sync_arcade_input(const ArcadeInputMap& map) {
 
 std::vector<ArcadeInputMap::Pad> ImGuiOverlay::known_pads() const {
     std::vector<ArcadeInputMap::Pad> pads;
-    for (const auto& d : devices_)
-        pads.push_back({d.key, d.name, d.raw});
+    for (const auto& d : devices_) pads.push_back({d.key, d.name, d.raw});
     return pads;
 }
 

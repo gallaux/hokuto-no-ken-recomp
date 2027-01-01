@@ -14,6 +14,7 @@
 #include "dream/log.h"
 #include "dream/runtime/i18n.h"
 #include "dream/runtime/stop_thread.h"
+#include "dream/wide.h"
 
 #include "boot/arcade_settings.h"
 #include "boot/big_thread.h"
@@ -64,7 +65,8 @@ std::string slot_label(const SlotInfo& info) {
 bool scripted(const char* variable, std::uint64_t frame) {
     static std::map<std::string, std::uint64_t> left = [] {
         std::map<std::string, std::uint64_t> all;
-        for (const char* name : {"DREAM_SAVE_AT", "DREAM_LOAD_AT", "DREAM_CHOOSE_AT"})
+        for (const char* name :
+             {"DREAM_SAVE_AT", "DREAM_LOAD_AT", "DREAM_CHOOSE_AT", "DREAM_MENU_AT"})
             if (const char* at = std::getenv(name))
                 all[name] = std::strtoull(at, nullptr, 10);
         return all;
@@ -218,9 +220,15 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
             actions.fetch_or(pending);
     };
 
+    bool menu_paused = false;        // the game waits while the menu is open
+    Clock::time_point menu_until{};  // for tests: when to close it again
     const auto set_menu_open = [&](bool open) {
         if (open)
             refresh_slots = true;
+        if (open && !state.paused.exchange(true))
+            menu_paused = true;
+        else if (!open && std::exchange(menu_paused, false))
+            state.paused = false;
         menu_open.store(open);
         live.window.set_escape_quits(false);
         rearm_escape = !open;
@@ -396,9 +404,9 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
                     break;
                 }
                 attach_events();
+                state.paused = was_paused;
                 set_menu_open(false);
                 live.fps_mark = {};
-                state.paused = was_paused;
                 start_graphics();
                 continue;
             }
@@ -465,13 +473,23 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
 
             const bool capturing =
                 captured || live.window.capturing() || live.imgui.capture_pending();
-            if (!capturing && live.window.arcade_pressed(ArcadeAction::SysPause)) {
+            if (!capturing && !menu_paused && live.window.arcade_pressed(ArcadeAction::SysPause)) {
                 state.paused.store(!state.paused.load());
                 video.notify();
             }
             if (scripted("DREAM_CHOOSE_AT", live.guest_frame)) {  // as the menu's "Restart?"
                 menu_chose = true;
                 actions.fetch_or(Restart);
+            }
+            if (scripted("DREAM_MENU_AT", live.guest_frame)) {  // the menu, for a second
+                std::fprintf(stderr, "menu opened at frame %llu\n", dream::wide(live.guest_frame));
+                live.imgui.reopen_menu();
+                set_menu_open(true);
+                menu_until = Clock::now() + std::chrono::seconds(1);
+            } else if (menu_until != Clock::time_point{} && Clock::now() > menu_until) {
+                std::fprintf(stderr, "menu closed at frame %llu\n", dream::wide(live.guest_frame));
+                menu_until = {};
+                set_menu_open(false);
             }
             if (!capturing && !menu_open.load()) {
                 const bool previous = live.window.arcade_pressed(ArcadeAction::SysSlotPrevious);

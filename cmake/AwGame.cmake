@@ -128,6 +128,11 @@ function(aw_add_game)
         "import pathlib,sys,zlib; print(zlib.crc32(pathlib.Path(sys.argv[1]).read_bytes()))"
         "${_payload}"
       OUTPUT_VARIABLE _payload_crc OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    # packaging/engine.py builds without the game for those who have it.
+    set(AW_PAYLOAD_CRC32 "" CACHE STRING "Checksum of the program to build for, if it is not the one in local/")
+    if(AW_PAYLOAD_CRC32)
+      set(_payload_crc ${AW_PAYLOAD_CRC32})
+    endif()
     if(DREAM_NETPLAY)
       target_compile_definitions(aw_game_support PUBLIC AW_NETPLAY_PAYLOAD_CRC32=${_payload_crc}u)
       target_compile_definitions(dream_netplay_headless PRIVATE AW_NETPLAY_PAYLOAD_CRC32=${_payload_crc}u)
