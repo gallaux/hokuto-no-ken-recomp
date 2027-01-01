@@ -105,6 +105,14 @@ const void* gl_function(const char* name) {
 
 }  // namespace
 
+}  // namespace dream::render::gl
+
+bool dream::render::screen_filters_available() {
+    return gl::ScreenFilter::available();
+}
+
+namespace dream::render::gl {
+
 bool ScreenFilter::available() {
     static const bool there = [] {
         std::error_code error;

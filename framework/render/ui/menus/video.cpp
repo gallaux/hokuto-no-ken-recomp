@@ -7,9 +7,7 @@
 #include "dream/render/ui/overlay.h"
 #include "dream/render/video_options.h"
 #include "dream/runtime/i18n.h"
-#ifdef DREAM_WITH_OPENGL
-#include "dream/render/gl/screen_filter.h"
-#endif
+
 #include "../widgets.h"
 
 namespace dream::render::ui {
@@ -28,7 +26,7 @@ std::vector<VideoFilterOption> menu_filters(Backend backend, bool sprite_filters
     [[maybe_unused]] const auto usable = [&](const VideoFilterOption& option) {
         if (option.preset) {
 #ifdef DREAM_WITH_OPENGL
-            return backend == Backend::OpenGL && gl::ScreenFilter::available();
+            return backend == Backend::OpenGL && screen_filters_available();
 #else
             return false;
 #endif

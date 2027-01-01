@@ -1,6 +1,7 @@
 """A stand-in for the arcade program, so that everything compiles, links and starts where there is no game (GitHub): stub.py
 
 It calls every routine that this port replaces, each of which returns at once, and then waits for ever. Refuses to touch a real one.
+Its cartridge is empty.
 """
 
 from __future__ import annotations
@@ -32,6 +33,11 @@ def main() -> None:
     start = b''.join(call(int(a, 16)) for a in replaced) + WAIT
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(start + RETURN * ((size - len(start)) // len(RETURN)))
+    chips = (ROOT / 'game' / game['atomiswave']['cart']).resolve()
+    chips.mkdir(parents=True, exist_ok=True)
+    for chip in cartridge['chips']:
+        with open(chips / chip['name'], 'wb') as file:
+            file.truncate(chip['size'])  # empty, and no room taken on the disk
     print(f'{target}: {len(replaced)} routines that do nothing')
 
 

@@ -6,6 +6,9 @@
 
 namespace dream::render {
 
+// Filters for the whole picture: their library and shaders are there. Asked again each time.
+bool screen_filters_available();
+
 enum class VideoFilter {
     Original,
     // On each sprite, before it is drawn.
