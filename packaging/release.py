@@ -174,7 +174,8 @@ def put_shaders(out: Path) -> None:
         if name in seen:
             continue
         seen.add(name)
-        data = github_file("libretro/slang-shaders", SHADERS, name)
+        ours = ROOT / "packaging/shaders" / name  # Retro Crisis' presets, which are not among RetroArch's
+        data = ours.read_bytes() if ours.exists() else github_file("libretro/slang-shaders", SHADERS, name)
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_bytes(data)
         if not name.endswith((".slangp", ".slang", ".h", ".inc", ".params")):

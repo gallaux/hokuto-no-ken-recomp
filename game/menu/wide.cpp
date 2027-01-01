@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <span>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -417,9 +418,15 @@ bool repeat_clouds(Frame& frame, const std::vector<Polygon>& list, const Run& ru
 
 // The character select. What ends at the sides of the old picture goes on: the bar on top, the red
 // stripes and the rail. The two players' boxes, open there, are closed with their own slanted end,
-// turned over.
+// turned by half: both ends lean the same way.
 namespace select {
-constexpr float kTurnRed = 100, kTurnBlue = 539;  // the middle of each closed box
+// The middle of each closed box, and the slanted end of its fill: at the top, above and below the
+// step, and at the bottom.
+struct Box {
+    float x, y;
+    std::array<float, 4> end;
+};
+constexpr Box kRed{100, 118, {269, 251, 236, 219}}, kBlue{539, 376, {412, 397, 384, 367}};
 
 // Fills and stripes, which have no texture.
 void shape(Frame& frame, const Polygon& p) {
@@ -427,12 +434,6 @@ void shape(Frame& frame, const Polygon& p) {
     if (v.size() != 4)
         return;
     const auto is = [&](float a, float b) { return std::abs(a - b) < 1; };
-    const auto end = [&](float y, float at) {  // the slanted end, at this height
-        for (const auto& c : v)
-            if (is(c.y, y) && !is(c.x, at))
-                return c.x;
-        return at;
-    };
     const float top = std::min(v[0].y, v[1].y), high = std::abs(v[0].y - v[1].y);
     if (is(top, 32) && is(high, 31)) {
         stretch(frame, p);
@@ -446,11 +447,15 @@ void shape(Frame& frame, const Polygon& p) {
         }
         return;
     }
-    for (auto& c : v) {
-        if (is(c.x, -11) && c.y > 80 && c.y < 156)
-            c.x = 2 * kTurnRed - end(c.y, -11);
-        else if (is(c.x, 640) && c.y > 338 && c.y < 414)
-            c.x = 2 * kTurnBlue - end(c.y, 640);
+    for (const auto& [box, open, step] : {std::tuple{kRed, -11.0f, 119.0f}, {kBlue, 640, 373}}) {
+        if (std::abs(top + high / 2 - box.y) > 30)
+            continue;
+        const bool upper = top < step - 1;
+        for (auto& c : v)
+            if (is(c.x, open)) {
+                const bool low = c.y > top + high / 2;
+                c.x = 2 * box.x - box.end[upper ? (low ? 2 : 3) : (low ? 0 : 1)];
+            }
     }
 }
 
@@ -489,9 +494,12 @@ void picture(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
                std::abs(across - std::round(across)) < 0.01f &&
                std::abs(down - std::round(down)) < 0.01f;
     };
-    for (const auto& [x, y, turn] : {std::array{-38.0f, 32.0f, kTurnRed}, {358, 334, kTurnBlue}})
+    for (const auto& [x, y, box] : {std::tuple{-38.0f, 32.0f, kRed}, {358, 334, kBlue}})
         if (on_grid(x, y))
-            add([turn](Vertex& c) { c.x = 2 * turn - c.x; });
+            add([&box](Vertex& c) {
+                c.x = 2 * box.x - c.x;
+                c.y = 2 * box.y - c.y;
+            });
 }
 }  // namespace select
 
@@ -592,10 +600,10 @@ void widen(Frame& frame, std::uint32_t scene) {
                 out.insert(out.end(), pieces.begin(), pieces.end());
                 continue;
             }
-            out.insert(out.end(), pieces.begin(), pieces.end());
             if (scene == kSelect && depth > 0.0000665f && depth < 0.0000670f)
                 for (std::size_t i = run.first; i < run.first + run.count; ++i)
                     select::picture(frame, list[i], out);
+            out.insert(out.end(), pieces.begin(), pieces.end());
             if (fight && across)
                 for (std::size_t i = run.first; i < run.first + run.count; ++i)
                     lengthen(frame, list[i], out);

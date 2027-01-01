@@ -78,7 +78,11 @@ bool joining_closed(Memory& m) {
 }
 
 void draw_subtitle(const Ctx& c, Memory& m) {
-    draw_centred(c, m, picture_key(kOptionArt, 202, 0, english(m) ? 1 : 0), 308, 223, 37);
+    // The PS2 places both at 308. The English words are not in the middle of their picture: here
+    // they are under the middle of the logo.
+    const bool in_english = english(m);
+    draw_centred(c, m, picture_key(kOptionArt, 202, 0, in_english ? 1 : 0),
+                 in_english ? 335.0f : 308.0f, 223, 37);
 }
 
 constexpr float kCopyrightY = 410;

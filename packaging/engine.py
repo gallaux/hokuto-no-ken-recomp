@@ -76,11 +76,13 @@ exec "{zig}" {tool} "$@"
 
 def configure(zig: Path, sdl: Path) -> None:
     flags = f'-target {target()} -fno-sanitize=all -w'
+    # math.h of a Mac asks for one half of float.h, which zig's copy takes for the whole: read both halves first
+    first = ' -include __float_float.h -include __float_infinity_nan.h' if MAC else ''
     crc = tomllib.loads((ROOT / 'game' / 'cartridge.toml').read_text(encoding='utf-8'))['payload_crc32']
     options = ['RENDERER=ON', 'NETPLAY=ON', 'RUNTIME_INTERPRETER=ON', 'WIN32_GUI=ON', 'BUILD_TESTS=OFF', 'WERROR=OFF']
     command = ['cmake', '-S', ROOT, '-B', BUILD, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', *(f'-DDREAM_{o}' for o in options),
                '-DAW_FRAMEWORK_DLL=OFF', f'-DAW_MINGW_WIN7={"ON" if WINDOWS else "OFF"}', f'-DAW_PAYLOAD_CRC32={crc}',
-               f'-DCMAKE_C_FLAGS={flags}', f'-DCMAKE_CXX_FLAGS={flags}', f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}',
+               f'-DCMAKE_C_FLAGS={flags}', f'-DCMAKE_CXX_FLAGS={flags}{first}', f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}',
                f'-DCMAKE_AR={wrapper(zig, "ar").as_posix()}', f'-DCMAKE_RANLIB={wrapper(zig, "ranlib").as_posix()}']
     if WINDOWS:
         command.append(f'-DCMAKE_RC_COMPILER={wrapper(zig, "rc").as_posix()}')
@@ -98,7 +100,7 @@ def commands() -> tuple[list[str], list[str]]:
     """How CMake compiles a part of the game, and how it links."""
     made = subprocess.run(['ninja', '-C', BUILD, '-t', 'commands', 'hnk_boot'], capture_output=True, text=True, check=True).stdout.splitlines()
     one = next(line for line in made if 'hnk_part_00.cpp' in line and ' -c ' in line)
-    last = next(line for line in reversed(made) if 'aw_program' in line and 'aw_boot_entry' in line and ' -o ' in line)
+    last = next(line for line in reversed(made) if 'aw_translated' in line and 'aw_boot_entry' in line and ' -o ' in line)
     link = next(part for part in last.split(' && ') if 'aw_boot_entry' in part)
     return words(one), words(link)
 
@@ -137,16 +139,12 @@ def link_words(command: list[str], out: Path) -> list[str]:
         if word == '-o':
             next(rest)
             kept += ['-o', '{program}']
-        elif word == '-Xlinker':
-            next(rest)  # the whole archive of translated code: here single objects
-        elif 'aw_program' in word:
-            kept.append('{translated}')
+        elif 'aw_translated' in word:
+            kept += [] if '{translated}' in kept else ['{translated}']
         elif word.startswith(('-Wl,-rpath', '-Wl,--out-implib', '-Wl,--major-image', '-Wl,--dependency-file')):
             continue
         elif not word.startswith('-') and (Path(word).suffix in OBJECTS or '.so' in word):
             kept.append(put(Path(word), out, done))
-        elif word.startswith('-Wl,') and 'aw_program' not in word and 'whole' in word:
-            continue
         else:
             kept.append(word)
     return [*kept, '-s', *([] if WINDOWS else ['-Wl,-rpath,' + ('@loader_path' if MAC else '$ORIGIN')])]
