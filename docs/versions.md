@@ -55,7 +55,9 @@ on both and stays.
 | Rain at the heliport in widescreen | | falls over the whole width |
 | Brick walls of the introductions, steel plates of the History album in widescreen | | go on to both edges |
 | Sand behind the introductions in widescreen | | goes on at both sides, bent so that it does not look like a mirror |
-| Continue screen in widescreen | | only its stars go on at the sides, not its planet |
+| Continue screen in widescreen | | only its stars go on at the sides, not its planet, and its rubble reaches the corners |
+| Skies of the title and of the game over, in widescreen | | go on with another part of themselves |
+| Picture behind a winner in widescreen | | goes on at both sides, also beside the winner's panel |
 | HERE COMES NEW RIVAL and the wipe before it, in widescreen | | reach both edges |
 | PLAYER 1, PLAYER 2 and the sentences of the introductions in widescreen | | wait outside the wide picture before they slide in |
 | "Decide the destiny" in widescreen | | its curtains close from the edges of the wide picture |

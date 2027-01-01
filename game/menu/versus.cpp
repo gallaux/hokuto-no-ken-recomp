@@ -108,7 +108,8 @@ bool select_screen(const Ctx& c, Memory& m) {
             clear_pad(m, session.other());
     }
 
-    bool start_taken = false;  // it chooses Ken-Oh, so it does not leave as well
+    // On Raoh, Start chooses Ken-Oh. That player does not leave with it, the other one still can.
+    bool start_taken = false, leaves = false;
     for (int p = 0; p < 2; ++p) {
         const bool raoh =
             joined(m, p) && m.read32(state + 248 + 4 * static_cast<std::uint32_t>(p)) == kRaoh;
@@ -123,11 +124,13 @@ bool select_screen(const Ctx& c, Memory& m) {
         if (raoh && kenoh_enabled && !chosen(p))
             text(c, m, session.kenoh[p] ? "KENOH" : "START: KENOH", p ? 488.0f : 8.0f,
                  p ? 312.0f : 161.0f, 31, session.kenoh[p] ? 0xffff4040u : kGrey);
+        else
+            leaves |= (pressed(m, p) & kStart) != 0;
     }
     if (!console_edition || !session.two_sided() || (chosen(0) && chosen(1)))
         return false;
 
-    if (!start_taken && (pressed(m, 0) | pressed(m, 1)) & kStart)
+    if (leaves)
         return true;
     // PS2 0x1531c4: Select turns the choice of the stage on and off, left and right work while it
     // is on.

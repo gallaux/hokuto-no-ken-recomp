@@ -36,7 +36,7 @@ using namespace engine;
 constexpr std::uint32_t kFreePlay = 0x8c1c1434;    // the coin library's live copy, never saved
 constexpr std::uint32_t kPromptText = 0x8c1a829c;  // 32 bytes the arcade formats "CONTINUE? %2d" in
 constexpr std::uint32_t kCoinNotice1 = 0x8c084312, kCoinNotice2 = 0x8c08462e;  // return addresses
-constexpr std::uint32_t kTitleWait = 0x8c0be548;
+constexpr std::uint32_t kTitleWait = 0x8c0be548, kTitleState = 0x8c0cdcac;
 enum TitleResult : std::uint32_t { kShowDemo = 1, kStartGame = 2 };
 
 struct Item {
@@ -296,20 +296,22 @@ bool native::title_wait(Ctx& c, Memory& m) {
                   session.launch >> p & 1 ? pressed(m, p) | kStart : pressed(m, p) & ~kStart);
     }
 
+    // After a minute the title lets go of its pictures and leaves for its demo, but not from the
+    // menu: so its clock stands still there.
+    const bool in_menu =
+        (session.menu_open && !test_plain_start) || session.option_open || session.history.open ||
+        session.online_page ||
+        dream::boot::controller_setup.state.load() != dream::boot::SetupState::kOff;
+    if (in_menu)
+        m.write32(call(c, m, kTitleState), 0);
+
     // Let the arcade animate its title. It only reports a start that we allowed.
     in_original = true;
     if (const auto entry = dream::sh4::find_function(kTitleWait, &m))
         entry(c, m);
     in_original = false;
     const auto result = c.r[0];
-    // The title leaves for its demo when nobody presses anything, but not from the menu.
-    const bool in_menu =
-        (session.menu_open && !test_plain_start) ||
-        dream::boot::controller_setup.state.load() != dream::boot::SetupState::kOff;
-    if (result == kShowDemo &&
-        (session.option_open || session.history.open || session.online_page || in_menu)) {
-        c.r[0] = 0;
-    } else if (result == kStartGame || result == kShowDemo) {
+    if (result == kStartGame || result == kShowDemo) {
         session.launch = 0;
         return true;
     }

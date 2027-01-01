@@ -336,65 +336,6 @@ void mirror(Frame& frame, const std::vector<Polygon>& list, const Run& run, floa
     }
 }
 
-// The title. What mirror() added shows its trick: everything is there twice. So, over the sky at
-// either side comes other sky: a column of tiles from the far side, moved down, and over that one
-// from this side, moved further. Each fades in on its way out and goes on turned over, up, down and
-// outwards, so that no edge shows.
-void vary_sky(Frame& frame, const std::vector<Polygon>& list, const Run& run,
-              std::vector<Polygon>& out) {
-    constexpr float kTile = 64, kTall = 512;
-    struct Layer {
-        bool far_side;
-        float at;  // where it begins, from the edge outwards
-        float down;
-        bool fades, turned;
-    };
-    constexpr std::array kLayers{Layer{true, 0, 150, true, false},
-                                 Layer{true, kTile, 150, false, true},
-                                 Layer{false, kTile, 330, true, false}};
-    for (const bool left : {true, false})
-        for (const auto& layer : kLayers)
-            for (std::size_t i = run.first; i < run.first + run.count; ++i) {
-                const std::vector<Vertex> from(
-                    frame.vertices.begin() + list[i].first,
-                    frame.vertices.begin() + list[i].first + list[i].count);
-                float x0 = 1e9f, y0 = 1e9f;
-                for (const auto& c : from) x0 = std::min(x0, c.x), y0 = std::min(y0, c.y);
-                if (std::abs(x0 - (left == layer.far_side ? 640 - kTile : 0)) > 1)
-                    continue;
-                const float down = layer.down + (left ? 0 : 85);
-                for (const bool upside_down : {false, true})
-                    for (const float round : {-2 * kTall, 0.0f}) {
-                        const float top = down + round + (upside_down ? -y0 - kTile : y0);
-                        if (top > 480 || top < -kTile)
-                            continue;
-                        auto p = list[i];
-                        p.first = static_cast<std::uint32_t>(frame.vertices.size());
-                        p.isp &= ~(3u << 27);
-                        for (auto c : from) {
-                            const float across = c.x - x0, along = c.y - y0;
-                            const float step = left != layer.turned ? kTile - across : across;
-                            c.x = left ? -layer.at - step : 640 + layer.at + step;
-                            c.y = top + (upside_down ? kTile - along : along);
-                            if (layer.fades && step < kTile / 2)
-                                c.base &= 0xffffff;
-                            frame.vertices.push_back(c);
-                        }
-                        out.push_back(p);
-                    }
-            }
-}
-
-// And flames that were turned over get wider and lower on their way out.
-void vary_flames(Frame& frame, std::span<const Polygon> added) {
-    for (const auto& p : added)
-        for (auto& c : corners(frame, p)) {
-            const float edge = c.x < 320 ? 0.0f : 640.0f, by = std::abs(c.x - edge);
-            c.x = edge + (c.x - edge) * 1.4f;
-            c.y = 480 - (480 - c.y) * std::max(0.55f, 1 - by / 230);
-        }
-}
-
 // The signs and sentences of a fighter's introduction, rows of tiles of 64, wait beside the old
 // picture and slide in and out. Here they wait beside the wide one, and stop where they did.
 void wait_outside(Frame& frame, std::span<const Polygon> pieces) {
@@ -522,29 +463,112 @@ void cut(const std::span<Vertex> v, float Vertex::* at, float Vertex::* texture,
         }
 }
 
-// The continue screen has a planet across nearly all of it. Only the stars beside it go on, back
-// and forth.
-void more_stars(Frame& frame, std::span<const Polygon> pieces, bool left,
-                std::vector<Polygon>& out) {
-    const float edge = left ? 0.0f : 640.0f, way = left ? -1.0f : 1.0f, strip = left ? 46.0f : 38.0f;
+// What mirror() adds to a sky shows its trick: everything is there twice, face to face. So other
+// parts of the picture come over that, `by` further in and not turned over. They fade in right at
+// the old edge. Only what is between `from` and `to` is used: the rest has something in it that is
+// there once, like a planet.
+struct Graft {
+    float from, to, by;
+};
+
+void graft(Frame& frame, std::span<const Polygon> pieces, const Graft& part,
+           std::vector<Polygon>& out) {
+    constexpr float kFade = 26;
+    // Blended with its own transparency, which the corners now have a say in.
+    constexpr std::uint32_t kBlend = 0xff1800c0, kSeeThrough = 0x941000c0, kIgnoreAlpha = 1u << 19;
+    const bool left = part.by < 0;
     for (const auto& piece : pieces) {
-        std::vector<Vertex> from(frame.vertices.begin() + piece.first,
-                                 frame.vertices.begin() + piece.first + piece.count);
-        if (!std::ranges::any_of(from, [&](const Vertex& c) { return std::abs(c.x - edge) < 1; }))
+        const std::vector<Vertex> from(frame.vertices.begin() + piece.first,
+                                       frame.vertices.begin() + piece.first + piece.count);
+        Run one;
+        measure(one, from);
+        const float edge = left ? 0.0f : 640.0f, in = left ? edge - kFade : edge + kFade;
+        const float x0 = std::max({one.x0, part.from}), x1 = std::min({one.x1, part.to});
+        if (x1 - x0 < 0.5f || x0 + part.by > kSideRight || x1 + part.by < kSideLeft)
             continue;
-        cut(from, &Vertex::x, &Vertex::u, edge - way * strip, left);
-        for (int turn = 0; static_cast<float>(turn) * strip < kSideRight - 640; ++turn) {
+        for (const bool fading : {false, true}) {
             auto p = piece;
             p.first = static_cast<std::uint32_t>(frame.vertices.size());
-            p.isp &= ~(3u << 27);
-            for (auto c : from) {
-                const float inwards = (edge - c.x) * way, begins = static_cast<float>(turn) * strip;
-                c.x = edge + way * (begins + (turn % 2 ? strip - inwards : inwards));
-                frame.vertices.push_back(c);
-            }
+            p.tsp = (p.tsp & ~(kBlend & ~(piece.tsp & kIgnoreAlpha))) | kSeeThrough;
+            std::vector<Vertex> v = from;
+            cut(v, &Vertex::x, &Vertex::u, x0, false);
+            cut(v, &Vertex::x, &Vertex::u, x1, true);
+            for (auto& c : v) c.x += part.by;
+            Run moved;
+            measure(moved, v);
+            // One part lies beyond the fade, the other one in it.
+            const bool low = left != fading;
+            if (low ? moved.x0 > in - 0.1f : moved.x1 < in + 0.1f)
+                continue;
+            cut(v, &Vertex::x, &Vertex::u, in, low);
+            if (fading)
+                for (auto& c : v) {
+                    const float shown = std::clamp(std::abs(c.x - edge) / kFade, 0.0f, 1.0f);
+                    c.base = (c.base & 0xffffffu) | static_cast<std::uint32_t>(std::lround(
+                                                        static_cast<float>(c.base >> 24) * shown))
+                                                        << 24;
+                }
+            frame.vertices.insert(frame.vertices.end(), v.begin(), v.end());
             out.push_back(p);
         }
     }
+}
+
+// The continue screen has a planet across nearly all of it. Only the stars beside it go on: those
+// of the far side, those of this one, and the far ones again.
+void more_stars(Frame& frame, std::span<const Polygon> pieces, bool left,
+                std::vector<Polygon>& out) {
+    constexpr float kLeft = 46, kRight = 602;
+    if (left) {
+        graft(frame, pieces, {kRight, 640, -640}, out);
+        graft(frame, pieces, {0, kLeft, -(640 - kRight) - kLeft}, out);
+        graft(frame, pieces, {kRight, 640, -640 - (640 - kRight) - kLeft}, out);
+    } else {
+        graft(frame, pieces, {0, kLeft, 640}, out);
+        graft(frame, pieces, {kRight, 640, kLeft + 640 - kRight}, out);
+        graft(frame, pieces, {0, kLeft, 640 + kLeft + 640 - kRight}, out);
+    }
+}
+
+// And its two heaps of rubble, one in the top right corner and one in the bottom left, grow from
+// their inner ends until they are in the corners again.
+void stretch_rubble(Frame& frame, std::span<const Polygon> pieces) {
+    constexpr float kTopEnds = 663, kTopBegins = 330, kBottomEnds = -16, kBottomBegins = 400;
+    for (const auto& p : pieces) {
+        const auto v = corners(frame, p);
+        const bool top = v[0].y < 200;
+        const float from = top ? kTopBegins : kBottomBegins, to = top ? kTopEnds : kBottomEnds,
+                    edge = top ? kSideRight : kSideLeft;
+        for (auto& c : v)
+            if (top ? c.x > from : c.x < from)
+                c.x = from + (c.x - from) * (edge - from) / (to - from);
+    }
+}
+
+// Behind a winner is one picture. The panel of the one who won cuts it in two, along slanted
+// lines, so what goes on at the sides is made from the whole.
+bool winner_backdrop(Frame& frame, std::span<const Polygon> pieces, std::vector<Polygon>& out) {
+    constexpr std::uint32_t kBackdrop = 0x949024fe;
+    constexpr float kAcross = 1024, kDown = 512;
+    if (pieces[0].tsp != kBackdrop)
+        return false;
+    out.insert(out.end(), pieces.begin(), pieces.end());
+    auto whole = pieces[0];
+    Vertex c = corners(frame, whole)[0];
+    whole.first = static_cast<std::uint32_t>(frame.vertices.size());
+    whole.count = 4;
+    for (const float x : {0.0f, 640.0f})
+        for (const float y : {0.0f, 480.0f}) {
+            c.x = x, c.y = y, c.u = x / kAcross, c.v = y / kDown;
+            frame.vertices.push_back(c);
+        }
+    const std::vector<Polygon> list{whole};
+    Run run;
+    run.count = 1;
+    measure(run, corners(frame, whole));
+    for (const float edge : {0.0f, 640.0f}) mirror(frame, list, run, edge, 0, out);
+    for (const float by : {-640.0f, 640.0f}) graft(frame, list, {0, 640, by}, out);
+    return true;
 }
 
 // The sand behind the introductions. Turned over, its lines would fold back at the edge of the old
@@ -1017,6 +1041,9 @@ void widen(Frame& frame, std::uint32_t scene) {
                 out.insert(out.end(), pieces.begin(), pieces.end());
                 continue;
             }
+            if (scene == kContinue && run.count == 30 && std::abs(run.x0 + 16) < 1 &&
+                std::abs(run.x1 - 714) < 1)
+                stretch_rubble(frame, pieces);
             if (scene == kSelect && !run.textured && !across) {
                 select::shape(frame, pieces[0], out);
                 out.push_back(pieces[0]);
@@ -1027,10 +1054,15 @@ void widen(Frame& frame, std::uint32_t scene) {
                 out.push_back(pieces[0]);
                 continue;
             }
+            if (scene == kWinner && run.textured && winner_backdrop(frame, pieces, out))
+                continue;
             if (!run.textured) {
-                if (fight && !across && run.y1 - run.y0 >= 470 && run.x0 >= -1 && run.x1 <= 641)
+                if (scene == kWinner && !run.upright) {
+                    // The panel of the winner leans, and ends where it does.
+                } else if (fight && !across && run.y1 - run.y0 >= 470 && run.x0 >= -1 &&
+                           run.x1 <= 641)
                     curtain(frame, pieces[0]);
-                else if (across || run.y1 - run.y0 >= 400)
+                else if (across || run.y1 - run.y0 >= 400 || scene == kContinue)
                     stretch(frame, pieces[0]);
                 out.push_back(pieces[0]);
                 continue;
@@ -1124,26 +1156,35 @@ void widen(Frame& frame, std::uint32_t scene) {
             // The city behind the character select is cut from a wider sheet that is empty from
             // here on.
             const float right_edge = scene == kSelect && background && run.x1 > 1000 ? 640 : run.x1;
-            const bool sky = scene == kTitle && run.count > 40;
+            const bool sky = scene == kTitle && run.count > 40 && run.x1 < 641;
+            // The title's glow is its own picture, growing over and over: nothing to add to that.
+            if (scene == kTitle && run.count > 40 && !sky)
+                continue;
             for (const bool left : {true, false}) {
                 const float edge = left ? run.x0 : right_edge;
                 if (left ? edge > kNear || edge < kSideLeft
                          : edge < 640 - kNear || edge > kSideRight)
                     continue;
                 if (background && scene == kContinue) {
-                    more_stars(frame, pieces, left, out);
+                    // The planet is 16 tiles. What ends the game is one tall picture of 160. The
+                    // tyrant and the lettering reach the edges as well, but go on by themselves.
+                    const bool planet = run.count == 16, ending = run.count >= 100;
+                    if (planet || ending)
+                        mirror(frame, list, run, edge, 0, out);
+                    if (planet)
+                        more_stars(frame, pieces, left, out);
+                    else if (ending)
+                        graft(frame, pieces, {0, 640, left ? -640.0f : 640.0f}, out);
                 } else if (background && !bar) {
                     const auto before = out.size();
                     mirror(frame, list, run, edge, sky ? kLogoFree : 0, out);
-                    if (scene == kTitle && !sky)
-                        vary_flames(frame, std::span(out).subspan(before));
                     if (sand && run.y0 > 190 && run.x0 > -1 && run.x1 < 641)
                         bend_sand(frame, out, before);
                 } else if (bar && std::abs(edge - (left ? 0 : 640)) <= kNear)
                     for (const auto& p : pieces) smear(frame, p, edge, out);
             }
             if (sky && background && run.x0 > -1 && run.x1 < 641)
-                vary_sky(frame, list, run, out);
+                for (const float by : {-640.0f, 640.0f}) graft(frame, pieces, {0, 640, by}, out);
         }
         list = std::move(out);
     }

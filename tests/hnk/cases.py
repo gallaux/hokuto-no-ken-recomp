@@ -58,6 +58,24 @@ def starts_with(*wanted):
     return lambda r: [] if r.scenes[1:1 + len(wanted)] == list(wanted) else [f'scenes start {r.scenes[:5]}']
 
 
+def logo_stays(r):
+    """The word FIST in the logo is blue in every picture of the menu."""
+    wrong = [] if r.scenes[-1] == TITLE else [f'left the menu: {r.scenes}']
+    for name in r.pictures()[len(r.pictures()) // 4:]:
+        with open(name, 'rb') as f:
+            data = f.read()
+        across, down = map(int, data.split(b'\n')[1].split())
+        pixels = data[-3 * across * down:]
+        red = blue = 0
+        for y in range(down * 16 // 100, down * 27 // 100, 4):
+            row = pixels[3 * across * y:3 * across * (y + 1)]
+            part = row[3 * (across * 16 // 100):3 * (across * 37 // 100)]
+            red, blue = red + sum(part[0::3]), blue + sum(part[2::3])
+        if blue < 1.3 * red:
+            return wrong + [f'the logo is broken in {os.path.basename(name)}: red {red}, blue {blue}']
+    return wrong
+
+
 def startup():
     """The makers' names, the opening film (13), the title. The warning (18) comes first in the Arcade edition in
     Japanese, if not skipped. Start ends the film."""
@@ -66,6 +84,8 @@ def startup():
     yield Job('st_idle', 4400, ['start@200'], starts_with(10, TITLE, VERSUS), env=real)
     yield Job('st_menu', 4400, keys('start@200 start@700'), lambda r: [] if r.scenes[-1] == TITLE else [f'left the menu: {r.scenes}'], env=real)
     yield Job('st_back', 4800, keys('start@200 start@700 b@800'), ends_with(TITLE, VERSUS), env=real)
+    # After a minute the title lets its pictures go for the demo. Not behind the menu: the logo stays whole.
+    yield Job('st_wait', 7000, keys('start@200 start@700'), logo_stays, env=real, every=100, pictures=True)
     yield Job('st_play', 1500, keys('start@200 start@700 a@800'), starts_with(10, TITLE, SELECT), env=real)
     yield Job('st_c', 9000, [], starts_with(10, 13, TITLE), settings=show, env=real)
     yield Job('st_cs', 1100, ['start@900'], starts_with(10, 13, TITLE), env=real)
