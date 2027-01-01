@@ -782,9 +782,51 @@ void border(Frame& frame, std::span<const Polygon> tiles, std::vector<Polygon>& 
     for (auto at = before; at < frame.vertices.size(); ++at) now.on(frame.vertices[at]);
 }
 
+// Three portraits are cut off where the old picture ends, and stand a little inside of it when a
+// player is alone. They move out until the cut is at the edge of the wide picture: with two
+// players that is Raoh alone, by a few pixels. The other seven go past the edge, or end before it.
+void to_the_edge(Frame& frame, std::span<const Polygon> pieces, const Run& run, long layer) {
+    struct Cut {
+        std::size_t count;        // of pieces, and how wide: which portrait or shadow this is
+        float wide, left, right;  // where it stands, for a player alone on either side
+        float alone, together;    // how far it moves out
+    };
+    constexpr std::array<Cut, 3> kPortraits{{{46, 512, -110, 238, 31, 4},    // Raoh
+                                             {40, 512, -96, 224, 23, 0},     // Shin
+                                             {38, 576, -148, 212, 25, 0}}},  // Juda
+        kShadows{
+            {{34, 512, -116, 244, 31, 4}, {40, 512, -100, 228, 23, 0}, {33, 512, -86, 214, 25, 0}}};
+    static std::array<float, 2> moved{};  // for the white shape that leaves a chosen portrait
+    const bool portrait = layer == 66693 || layer == 66684,
+               shadow = layer == 66697 || layer == 66698 || layer == 66688 || layer == 66689;
+    float by = 0;
+    bool on_left = run.x0 + run.x1 < 640;
+    if (portrait || shadow) {
+        on_left = layer > 66690;
+        if (portrait)
+            moved[on_left ? 0 : 1] = 0;
+        for (const auto& c : portrait ? kPortraits : kShadows) {
+            if (run.count != c.count || std::abs(run.x1 - run.x0 - c.wide) > 1)
+                continue;
+            // It slides by 40 a picture, to a place 27 further in when the player is alone.
+            const float steps = on_left ? run.x0 - c.left : c.right - run.x0;
+            const float rest = steps - 40 * std::floor((steps + 0.5f) / 40);
+            by = std::abs(rest) < 1 || std::abs(rest - 28) < 1 ? c.alone : c.together;
+            if (portrait)
+                moved[on_left ? 0 : 1] = by;
+        }
+    } else if (layer > 66700 && layer < 66711 && run.count > 30) {
+        by = moved[on_left ? 0 : 1];
+    }
+    if (by != 0)
+        for (const auto& p : pieces)
+            for (auto& c : corners(frame, p)) c.x += on_left ? -by : by;
+}
+
 // His art ends 33 short of his picture's outer side. It goes on from there in one colour.
-void raoh_flash(Frame& frame, std::span<const Polygon> pieces, const Run& run,
-                std::vector<Polygon>& out) {
+void raoh_flash(Frame& frame, std::span<const Polygon> pieces, std::vector<Polygon>& out) {
+    Run run;
+    for (const auto& p : pieces) measure(run, corners(frame, p));
     const float scale = (run.x1 - run.x0) / 512;
     const bool left = run.x0 + run.x1 < 640;
     const float end = left ? run.x0 + 34 * scale : run.x1 - 34 * scale;
@@ -915,15 +957,9 @@ void widen(Frame& frame, std::uint32_t scene) {
                 for (const auto& p : pieces)
                     for (auto& c : corners(frame, p))
                         c.x += run.x0 + run.x1 < 640 ? -107.0f : 107.0f;
-            // Raoh's portrait at the character select, the only one of 46 pieces, and its shadow of
-            // 34: cut off three short of the wide picture's edge, where the other nine go past it.
             const long layer = std::lround(depth * 1e9f);
-            const bool on_left = layer == 66693 || layer == 66697,
-                       on_right = layer == 66684 || layer == 66688;
-            if (scene == kSelect && (on_left || on_right) && run.y1 - run.y0 > 250 &&
-                run.count == (layer == 66693 || layer == 66684 ? 46u : 34u))
-                for (const auto& p : pieces)
-                    for (auto& c : corners(frame, p)) c.x += on_left ? -4.0f : 4.0f;
+            if (scene == kSelect)
+                select::to_the_edge(frame, pieces, run, layer);
             if (scene == kVersus && std::abs(depth - 0.0000285f) < 0.0000001f)
                 wait_outside(frame, pieces);
             if (scene == kVersus && repeat_clouds(frame, list, run, out)) {
@@ -940,7 +976,7 @@ void widen(Frame& frame, std::uint32_t scene) {
                 smear(frame, pieces[0], run.x0, out);
             // The white shape of a portrait that was just chosen. Raoh's stops short of the edge.
             if (scene == kSelect && layer > 66700 && layer < 66711 && run.count == 46)
-                select::raoh_flash(frame, pieces, run, out);
+                select::raoh_flash(frame, pieces, out);
             constexpr long kBorder = 66729;
             if (scene == kSelect && layer == kBorder && run.count % 10 == 0)
                 for (std::size_t i = 0; i < run.count; i += 10)

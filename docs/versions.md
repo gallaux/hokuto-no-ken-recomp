@@ -50,7 +50,7 @@ on both and stays.
 | Fight area in widescreen | as wide as the 4:3 picture: fighters can be 640 apart, 744 when the view is zoomed out | as wide as the 16:9 picture: 853, or 992. In 4:3 as on the PS2. Five of the computer Jagi's rules for far away end at 640 and are extended |
 | English words under the logo | left of its middle | under its middle. The Japanese ones are where the PS2 has them |
 | START at the character select | nothing, or Ken-Oh on Raoh | also goes back to the menu, while nobody is on Raoh |
-| Character select in widescreen | | the black bar, the red stripes and the rail go on to both edges. The two players' boxes, open at the side of the old picture, are closed there with their own slanted end. Raoh stands four pixels further out, to reach the edge |
+| Character select in widescreen | | the black bar, the red stripes and the rail go on to both edges. The two players' boxes, open at the side of the old picture, are closed there with their own slanted end. Raoh, and Shin and Juda when a player is alone, stand further out, to reach the edge |
 | Title in widescreen | | the sky goes on at both sides, mixed from other parts of itself |
 | Rain at the heliport in widescreen | | falls over the whole width |
 | Brick walls of the introductions, steel plates of the History album in widescreen | | go on to both edges |
