@@ -108,7 +108,8 @@ bool select_screen(const Ctx& c, Memory& m) {
             clear_pad(m, session.other());
     }
 
-    // On Raoh, Start chooses Ken-Oh. That player does not leave with it, the other one still can.
+    // On Raoh, Start chooses Ken-Oh, and does not leave as well. Online the other player still can:
+    // they are at another computer.
     bool start_taken = false, leaves = false;
     for (int p = 0; p < 2; ++p) {
         const bool raoh =
@@ -130,7 +131,7 @@ bool select_screen(const Ctx& c, Memory& m) {
     if (!console_edition || !session.two_sided() || (chosen(0) && chosen(1)))
         return false;
 
-    if (leaves)
+    if (leaves && (session.online || !start_taken))
         return true;
     // PS2 0x1531c4: Select turns the choice of the stage on and off, left and right work while it
     // is on.
