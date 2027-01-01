@@ -67,7 +67,12 @@ With both, the best of everything is on from the start. You can begin with the c
 Nothing has to be installed. The download brings its own compiler and makes the game from your copy, in two or three minutes on a fast computer, the first
 time only.
 
-**Download it** from the [releases](https://github.com/gallaux/hokuto-no-ken-recomp/releases):
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
+**With [RecompLauncher](https://recomplauncher.com)**: install the game, give it `fotns.zip` and your PS2 disc, Play. The settings are on its page there, and it backs up
+your records.
+
+**By itself**, from the [releases](https://github.com/gallaux/hokuto-no-ken-recomp/releases):
 
 | Computer | File | Start |
 |---|---|---|
@@ -77,8 +82,6 @@ time only.
 
 Choose `fotns.zip` and the PS2's `.iso` together. To add the disc later, drop it on the program. The English translation of the PS2's menus is fetched from
 [its author's page](https://github.com/wakabayashy/Hokuto-No-Ken-PS2-English) while the game is made. Your PC may warn about a program it does not know: this one is not signed.
-
-The download is also made for [RecompLauncher](https://recomplauncher.com), which would keep the settings on its own page and back up your records. It is not listed there yet.
 
 For working on it: **[build it yourself](docs/building.md)**.
 
@@ -92,7 +95,7 @@ For working on it: **[build it yourself](docs/building.md)**.
 | Widescreen | ✅ fights and all screens. The rankings, the album and the staff roll are black at the sides |
 | Mac (M1 and later, Intel), Linux | 🚧 GitHub builds it there, and it passes the tests that need no game. Nobody has played it there yet, so tell us how it goes |
 | Online | 🚧 works between two copies on one computer, also over a line made bad on purpose. Not tried between two homes yet |
-| Setup from the download | 🚧 works on Windows. Not tried inside RecompLauncher |
+| Setup from the download | 🚧 works on Windows. Sent to RecompLauncher on 1 January 2027, and not tried inside it yet |
 
 ## Guides
 
