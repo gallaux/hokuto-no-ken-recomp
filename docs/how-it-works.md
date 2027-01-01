@@ -90,6 +90,7 @@ plays with wrong guesses on purpose and compares everything after each step back
 | `HNK_PADS=0sq@10,0k20@90`, `HNK_PAD_KIND=1` | on KEY CONFIG: buttons and keys; which controller to be |
 | `DREAM_SAVE_AT=N`, `DREAM_LOAD_AT=N`, `DREAM_CHOOSE_AT=N` | save and load a state at a frame; restart as after choosing the other edition |
 | `DREAM_MATCH_KEYS`, `_SEED`, `_LINE`, `_PORT`, `_PICTURES` | one side of an online match: buttons, chance, a bad line, its port, pictures |
+| `DREAM_MENU_AT` | opens the menu of the Tab key at a picture |
 | `DREAM_NO_ROUTER`, `DREAM_ROUTER=URL` | leave the router alone; a pretend one |
 | `HNK_ONLINE="3 1"` | the VS ONLINE pages in a given state, without a network |
 | `HNK_SCENE=0`, `HNK_STAGE=N`, `HNK_DEBUG=1:8` | [hidden content](hidden-content.md): a screen in place of the title, a stage, a page of the debug menu |

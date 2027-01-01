@@ -83,10 +83,10 @@ bool select_screen(const Ctx& c, Memory& m) {
 
     // Only ARCADE has a clock. PS2 0x154760 does not count in the other modes, 0x1552b4 hides it.
     if (console_edition && session.mode != Mode::kArcade) {
-        constexpr std::uint32_t kClock = 292, kClockSign = 148, kVisible = 38, kRoutine = 212;
+        constexpr std::uint32_t kClock = 292, kClockSign = 148, kOpacity = 38, kRoutine = 212;
         m.write32(state + kClock, 600);
         if (const auto sign = m.read32(state + kClockSign); is_ram(sign)) {
-            m.write8(sign + kVisible, 0);
+            m.write8(sign + kOpacity, 0);
             m.write32(sign + kRoutine, 0);  // it writes the digits
         }
     }

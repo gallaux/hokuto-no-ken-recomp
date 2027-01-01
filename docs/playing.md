@@ -49,7 +49,8 @@ earned. Here he is there from the start, also in the Arcade edition. The origina
 | SURVIVAL | one life bar, as many opponents as you can |
 | HISTORY | the story, in 80 pictures. Playing earns them |
 
-At the character select of a VS mode, left and right change the stage.
+At the character select of a VS mode, Select turns the choice of the stage on and off; while it is on, left and right change it. Start goes back to the
+menu. On Raoh, Start picks Ken-Oh instead.
 
 ### Training
 

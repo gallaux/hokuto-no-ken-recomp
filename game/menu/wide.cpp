@@ -395,12 +395,40 @@ void vary_flames(Frame& frame, std::span<const Polygon> added) {
         }
 }
 
-// The clouds behind "next stage" are one pattern, laid twice side by side. It goes on both ways.
+// Ends a piece at `limit` of one direction; its texture ends there as well.
+void cut(const std::span<Vertex> v, float Vertex::* at, float Vertex::* texture, float limit,
+         bool above) {
+    const auto [low, high] = std::ranges::minmax_element(v, {}, at);
+    const float a = (*low).*at, b = (*high).*at, ta = (*low).*texture, tb = (*high).*texture;
+    if (b <= a || limit <= a || limit >= b)
+        return;
+    for (auto& c : v)
+        if (above ? c.*at > limit : c.*at < limit) {
+            c.*at = limit;
+            c.*texture = ta + (tb - ta) * (limit - a) / (b - a);
+        }
+}
+
+// The clouds behind "next stage" are one pattern of 320x240, laid twice side by side. It goes on
+// both ways. Its pictures are a little larger than that: where two meet, light was added twice, a
+// bright line.
 bool repeat_clouds(Frame& frame, const std::vector<Polygon>& list, const Run& run,
                    std::vector<Polygon>& out) {
     constexpr float kStep = 320, kPattern = 384;
     if (run.count != 36 || std::abs(run.x1 - run.x0 - kStep - kPattern) > 1)
         return false;
+    constexpr std::size_t kTiles = 6;  // three across, then three below
+    for (std::size_t i = 0; i < run.count; i += kTiles) {
+        Run first, second;
+        measure(first, corners(frame, list[run.first + i]));
+        measure(second, corners(frame, list[run.first + i + 1]));
+        const bool turned = second.x0 < first.x0;  // the other of the two layers
+        for (std::size_t k = 0; k < kTiles; ++k) {
+            const auto v = corners(frame, list[run.first + i + k]);
+            cut(v, &Vertex::x, &Vertex::u, turned ? first.x1 - kStep : first.x0 + kStep, !turned);
+            cut(v, &Vertex::y, &Vertex::v, first.y0 + 240, true);
+        }
+    }
     for (std::size_t i = run.first; i < run.first + run.count; ++i) {
         const std::vector<Vertex> from(frame.vertices.begin() + list[i].first,
                                        frame.vertices.begin() + list[i].first + list[i].count);
@@ -420,20 +448,75 @@ bool repeat_clouds(Frame& frame, const std::vector<Polygon>& list, const Run& ru
 // stripes and the rail. The two players' boxes, open there, are closed with their own slanted end,
 // turned by half: both ends lean the same way.
 namespace select {
-// The middle of each closed box, and the slanted end of its fill: at the top, above and below the
-// step, and at the bottom.
+// The middle of each closed box: near its name's. Where its fill steps, and the slanted end of the
+// fill: at the top, above and below the step, and at the bottom. What was there ends at `join`, and
+// the bars of the turned end fade into the old ones from there to `faded`.
 struct Box {
-    float x, y;
+    float x, y, step;
     std::array<float, 4> end;
+    float open, join, faded;
 };
-constexpr Box kRed{100, 118, {269, 251, 236, 219}}, kBlue{539, 376, {412, 397, 384, 367}};
+constexpr Box kRed{115, 118, 119, {269, 251, 236, 219}, -11, 24, 96},
+    kBlue{525, 376, 373, {412, 397, 384, 367}, 640, 616, 544};
+
+bool is(float a, float b) {
+    return std::abs(a - b) < 1;
+}
+
+std::uint32_t blend(std::uint32_t a, std::uint32_t b, float part) {
+    std::uint32_t mixed = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        const auto from = static_cast<float>(a >> shift & 255),
+                   to = static_cast<float>(b >> shift & 255);
+        mixed |= static_cast<std::uint32_t>(from + (to - from) * part + 0.5f) << shift;
+    }
+    return mixed;
+}
+
+// The slanted end of a fill at a height, below its step or above it.
+float end_at(const Box& box, float y, bool below) {
+    const float half = below ? box.y + 36 - box.step : box.step - (box.y - 36);
+    const float part = below ? (y - box.step) / half : (y - (box.y - 36)) / half;
+    const auto a = box.end[below ? 2 : 0], b = box.end[below ? 3 : 1];
+    return a + (b - a) * part;
+}
+
+// Half of a box's fill: up to `join`, and then to the turned end, whose step is at another height.
+void fill(Frame& frame, const Polygon& p, const Box& box, std::vector<Polygon>& out) {
+    const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                   frame.vertices.begin() + p.first + p.count);
+    const auto [upper, lower] = std::ranges::minmax_element(from, {}, &Vertex::y);
+    const float y0 = upper->y, y1 = lower->y, turned = 2 * box.y - box.step;
+    for (auto& c : corners(frame, p))
+        if (is(c.x, box.open))
+            c.x = box.join;
+    const float middle = std::clamp(turned, y0, y1);
+    for (const auto& [a, b] : {std::pair{y0, middle}, {middle, y1}}) {
+        if (b - a < 0.5f)
+            continue;
+        const bool above = (a + b) / 2 < turned;
+        auto extra = p;
+        extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+        extra.isp &= ~(3u << 27);
+        for (const float y : {a, b}) {
+            const float other = 2 * box.y - y;  // what this height is at the other end
+            Vertex c = *upper;
+            c.y = y;
+            c.base = blend(upper->base, lower->base, (y - y0) / (y1 - y0));
+            c.x = box.join;
+            frame.vertices.push_back(c);
+            c.x = 2 * box.x - end_at(box, other, above);
+            frame.vertices.push_back(c);
+        }
+        out.push_back(extra);
+    }
+}
 
 // Fills and stripes, which have no texture.
-void shape(Frame& frame, const Polygon& p) {
+void shape(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
     const auto v = corners(frame, p);
     if (v.size() != 4)
         return;
-    const auto is = [&](float a, float b) { return std::abs(a - b) < 1; };
     const float top = std::min(v[0].y, v[1].y), high = std::abs(v[0].y - v[1].y);
     if (is(top, 32) && is(high, 31)) {
         stretch(frame, p);
@@ -447,16 +530,12 @@ void shape(Frame& frame, const Polygon& p) {
         }
         return;
     }
-    for (const auto& [box, open, step] : {std::tuple{kRed, -11.0f, 119.0f}, {kBlue, 640, 373}}) {
-        if (std::abs(top + high / 2 - box.y) > 30)
-            continue;
-        const bool upper = top < step - 1;
-        for (auto& c : v)
-            if (is(c.x, open)) {
-                const bool low = c.y > top + high / 2;
-                c.x = 2 * box.x - box.end[upper ? (low ? 2 : 3) : (low ? 0 : 1)];
-            }
-    }
+    for (const auto& box : {kRed, kBlue})
+        if (std::abs(top + high / 2 - box.y) < 30 &&
+            std::ranges::any_of(v, [&](const Vertex& c) { return is(c.x, box.open); })) {
+            fill(frame, p, box, out);
+            return;
+        }
 }
 
 // The boxes' stone frames, from tiles of 64, and the rail, one picture 1024 wide.
@@ -465,7 +544,6 @@ void picture(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
                                    frame.vertices.begin() + p.first + p.count);
     Run one;
     measure(one, from);
-    const auto is = [](float a, float b) { return std::abs(a - b) < 1; };
     const auto add = [&](const auto& move) {
         auto extra = p;
         extra.first = static_cast<std::uint32_t>(frame.vertices.size());
@@ -494,12 +572,34 @@ void picture(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
                std::abs(across - std::round(across)) < 0.01f &&
                std::abs(down - std::round(down)) < 0.01f;
     };
-    for (const auto& [x, y, box] : {std::tuple{-38.0f, 32.0f, kRed}, {358, 334, kBlue}})
-        if (on_grid(x, y))
-            add([&box](Vertex& c) {
+    for (const auto& [x, y, box] : {std::tuple{-38.0f, 32.0f, kRed}, {358, 334, kBlue}}) {
+        if (!on_grid(x, y))
+            continue;
+        const bool left = box.join < 320;
+        cut(corners(frame, p), &Vertex::x, &Vertex::u, box.join, !left);
+        if (left ? one.x1 <= box.join : one.x0 >= box.join)
+            for (auto& c : corners(frame, p)) c.x = box.join;
+        // the turned end: whole up to `join`, and a part that fades
+        const float from_x = 2 * box.x - one.x1, to_x = 2 * box.x - one.x0;
+        const float near = left ? -1000.0f : 1000.0f;
+        for (const auto& [a, b] : {std::pair{near, box.join}, {box.join, box.faded}}) {
+            const float low = std::max(from_x, std::min(a, b)),
+                        high = std::min(to_x, std::max(a, b));
+            if (high <= low)
+                continue;
+            add([&](Vertex& c) {
                 c.x = 2 * box.x - c.x;
                 c.y = 2 * box.y - c.y;
             });
+            const auto v = corners(frame, out.back());
+            cut(v, &Vertex::x, &Vertex::u, low, false);
+            cut(v, &Vertex::x, &Vertex::u, high, true);
+            for (auto& c : v) {
+                const float part = (c.x - box.join) / (box.faded - box.join);
+                c.base = blend(c.base, c.base & 0xffffffu, std::clamp(part, 0.0f, 1.0f));
+            }
+        }
+    }
 }
 }  // namespace select
 
@@ -571,7 +671,7 @@ void widen(Frame& frame, std::uint32_t scene) {
             const auto pieces = std::span(list).subspan(run.first, run.count);
             const bool across = run.x0 <= kNear && run.x1 >= 640 - kNear;
             if (scene == kSelect && !run.textured) {
-                select::shape(frame, pieces[0]);
+                select::shape(frame, pieces[0], out);
                 out.push_back(pieces[0]);
                 continue;
             }
@@ -600,10 +700,10 @@ void widen(Frame& frame, std::uint32_t scene) {
                 out.insert(out.end(), pieces.begin(), pieces.end());
                 continue;
             }
+            out.insert(out.end(), pieces.begin(), pieces.end());
             if (scene == kSelect && depth > 0.0000665f && depth < 0.0000670f)
                 for (std::size_t i = run.first; i < run.first + run.count; ++i)
                     select::picture(frame, list[i], out);
-            out.insert(out.end(), pieces.begin(), pieces.end());
             if (fight && across)
                 for (std::size_t i = run.first; i < run.first + run.count; ++i)
                     lengthen(frame, list[i], out);

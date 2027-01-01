@@ -48,10 +48,14 @@ on both and stays.
 | DEV MENU in EXTRA | | the arcade developers' own menu, which neither game can reach |
 | PLAY VOICE in SOUND SETTINGS | the ten fighters | also the announcer and the sound effects |
 | Fight area in widescreen | as wide as the 4:3 picture: fighters can be 640 apart, 744 when the view is zoomed out | as wide as the 16:9 picture: 853, or 992. In 4:3 as on the PS2. Five of the computer Jagi's rules for far away end at 640 and are extended |
+| English words under the logo | left of its middle | under its middle. The Japanese ones are where the PS2 has them |
+| START at the character select | nothing, or Ken-Oh on Raoh | also goes back to the menu, while nobody is on Raoh |
+| Character select in widescreen | | the black bar, the red stripes and the rail go on to both edges. The two players' boxes, open at the side of the old picture, are closed there with their own slanted end |
 | Title in widescreen | | the sky goes on at both sides, mixed from other parts of itself |
 | Supers in widescreen | | the lightning behind them goes on to both edges, and the large portraits of Toki, Rei and Souther, cut off where the 4:3 picture ends, stand at the edge |
 | DISPLAY in Training | OFF, INPUT, DAMAGE, BOTH | also HITBOXES and ALL |
-| VS ONLINE | | a ninth line in the main menu. The lines are 20 pixels apart in place of 24, to fit |
+| VS ONLINE | | a ninth line in the main menu, which ends lower |
+| Copyright line behind the main menu | there | away while the menu is open, on the title as ever |
 | Switching between Console and Arcade | | asks, then restarts. A save state only loads in its own edition |
 | Over the life bars in VS ONLINE | | the players' names in place of CHALLENGER, and before the wins: `JOE 1WIN` |
 | Pause in VS ONLINE | | without KEY CONFIG: change buttons before the match |

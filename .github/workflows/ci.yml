@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.packages }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 env:
   SDL: 3.4.22

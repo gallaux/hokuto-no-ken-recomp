@@ -87,10 +87,11 @@ void draw_subtitle(const Ctx& c, Memory& m) {
 
 constexpr float kCopyrightY = 410;
 // The title's copyright line sits where the menu goes. The PS2 leaves it there, behind the menu;
-// here it moves out of the way while the menu is open.
-void place_copyright(Memory& m) {
-    if (is_ram(session.copyright))
-        write_float(m, session.copyright + 48, session.menu_open ? 458.0f : kCopyrightY);
+// here it is away while the menu is open. The title starts anew after it, line included.
+void hide_copyright(Memory& m) {
+    constexpr std::uint32_t kOpacity = 38;
+    if (session.menu_open && is_ram(session.copyright))
+        m.write8(session.copyright + kOpacity, 0);
 }
 
 // PS2 0x19d520: on for 20 frames, off for 20.
@@ -122,12 +123,12 @@ void quit_prompt(const Ctx& c, Memory& m, std::uint32_t keys) {
     }
 }
 
-// With our own line there are nine: closer together than on the PS2, to end where QUIT was.
+// As far apart as on the PS2. With our own line there are nine, so the list ends lower.
 void draw_menu(const Ctx& c, Memory& m) {
     draw_subtitle(c, m);
     rectangle(c, m, 0, 0, 640, 480, 35, 0x80000000u);
     for (int i = 0; i < static_cast<int>(kItems.size()); ++i)
-        centred(c, m, kItems[i].label, 258.0f + 20.0f * static_cast<float>(i),
+        centred(c, m, kItems[i].label, 260.0f + 24.0f * static_cast<float>(i),
                 i == session.cursor ? 34.0f : 36.0f,
                 i == kOnline && !online_available() ? kGrey : kWhite);
 }
@@ -312,7 +313,7 @@ bool native::title_wait(Ctx& c, Memory& m) {
         session.launch = 0;
         return true;
     }
-    place_copyright(m);
+    hide_copyright(m);
     if (session.launch)
         return true;
 
