@@ -524,7 +524,7 @@ def walls():
                 arm += sum(d[0] > 110 and d[0] > 1.3 * d[2] for d in strip(0, 20, 80)) > 20
         return [] if lit > 5 and arm > 5 else [f'lightning at the edge in {lit} pictures, the arm in {arm}']
     yield Job('super_wide', 4300, keys('down@1000 down@1040 a@1080') + seq(1480, 'down ' * 7, 14) + keys('a@1640 p2a@1680'), super_fills,
-              settings='[video]\nwidescreen = true\n', window='640x360', env={'HNK_ACTS': '0:170'}, every=3)
+              settings='[video]\nwidescreen = true\n', window='640x360', env={'HNK_ACTS': '0:170'}, every=3, pictures=True)
 
 
 def states():
