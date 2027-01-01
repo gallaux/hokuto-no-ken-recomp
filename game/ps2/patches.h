@@ -21,4 +21,7 @@ inline constexpr std::array kFactories{dream::boot::PatchFactory{make_edition_pa
                                        dream::boot::PatchFactory{make_music_patch},
                                        dream::boot::PatchFactory{make_alternate_mixes_patch}};
 
+// Without a PS2 disc the last ones have nothing to offer.
+inline constexpr std::size_t kArcadeFactories = 3;
+
 }  // namespace hnk

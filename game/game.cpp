@@ -14,6 +14,8 @@ namespace game {
 dream::boot::GameProfile profile() {
     auto result = dream::project::kProfile;
     result.patches = hnk::kFactories;
+    if (hnk::arcade_only)
+        result.patches = result.patches.first(hnk::kArcadeFactories);
     result.scale_audio = hnk::scale_audio;
     // Fixed addresses in sound memory: the music stream, and one voice stream per player.
     result.audio_sources = [](dream::Memory&) {

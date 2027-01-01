@@ -1,37 +1,38 @@
 """A stand-in for the arcade program, so that everything compiles, links and starts where there is no game (GitHub): stub.py
 
-Every routine of it returns at once. Refuses to touch a real one.
+It calls every routine that this port replaces, each of which returns at once, and then waits for ever. Refuses to touch a real one.
 """
 
 from __future__ import annotations
 
+import re
+import struct
 import sys
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RETURN = bytes.fromhex('0b000900')  # rts, nop
+RETURN = struct.pack('<2H', 0x000B, 0x0009)  # rts, nop
+WAIT = struct.pack('<2H', 0xAFFE, 0x0009)  # bra to itself, nop
+
+
+def call(address: int) -> bytes:
+    """mov.l <address>,r3; jsr @r3; nop; bra over the address; nop; nop"""
+    return struct.pack('<6HI', 0xD302, 0x430B, 0x0009, 0xA003, 0x0009, 0x0009, address)
 
 
 def main() -> None:
     cartridge = tomllib.loads((ROOT / 'game' / 'cartridge.toml').read_text(encoding='utf-8'))
     game = tomllib.loads((ROOT / 'game' / 'game.toml').read_text(encoding='utf-8'))
-    size = find(cartridge, 'payload_size') or find(cartridge, 'size')
-    name = find(game, 'id') or find(cartridge, 'id')
-    target = ROOT / 'local' / 'extracted' / f'{name}_payload.bin'
+    replaced = re.findall(r'^NATIVE_OVERRIDE\((0x[0-9a-f]+)', (ROOT / 'game' / 'native' / 'overrides.def').read_text(encoding='utf-8'), re.M)
+    size = cartridge['payload_size']
+    target = (ROOT / 'game' / game['binary']['path']).resolve()
     if target.exists():
         sys.exit(f'{target} is there already')
+    start = b''.join(call(int(a, 16)) for a in replaced) + WAIT
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(RETURN * (size // len(RETURN)))
-    print(f'{target}: {size} bytes of nothing')
-
-
-def find(table: dict, key: str):
-    """The first value of that name, however deep."""
-    for name, value in table.items():
-        if name == key:
-            return value
-    return next((found for value in table.values() if isinstance(value, dict) and (found := find(value, key))), None)
+    target.write_bytes(start + RETURN * ((size - len(start)) // len(RETURN)))
+    print(f'{target}: {len(replaced)} routines that do nothing')
 
 
 if __name__ == '__main__':

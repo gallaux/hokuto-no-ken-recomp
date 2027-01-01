@@ -183,6 +183,7 @@ void leave_ranking(Memory& m) {
 }
 
 constexpr std::array<const char*, 2> kEditionNames{"Console", "Arcade"};
+constexpr std::array<const char*, 1> kOnlyArcade{"Arcade"};
 std::optional<Edition> forced_edition;
 
 class EditionPatch final : public dream::boot::Patch {
@@ -190,9 +191,13 @@ public:
     EditionPatch()
         : Patch({"edition",
                  "Edition",
-                 "Console: PS2 main menu and on-screen text, no coins. Arcade: the original "
-                 "machine, coins included.",
-                 dream::MenuOption::choice(kEditionNames),
+                 arcade_only
+                     ? "The Console edition, with the PS2's modes, pictures and music, needs "
+                       "your PS2 disc too."
+                     : "Console: PS2 main menu and on-screen text, no coins. Arcade: the "
+                       "original machine, coins included.",
+                 arcade_only ? dream::MenuOption::choice(kOnlyArcade)
+                             : dream::MenuOption::choice(kEditionNames),
                  false,
                  {},
                  dream::PatchPage::Patches,
@@ -204,11 +209,14 @@ public:
         leave_online_rules();
         if (dream::boot::menu_chose.exchange(false))
             forced_edition.reset();
-        console_edition = forced_edition.value_or(static_cast<Edition>(value)) == Edition::kConsole;
+        console_edition = !arcade_only &&
+                          forced_edition.value_or(static_cast<Edition>(value)) == Edition::kConsole;
         dream::boot::coin_is_button = console_edition;
         return console_edition;
     }
-    std::optional<int> running_value() const override { return console_edition ? 0 : 1; }
+    std::optional<int> running_value() const override {
+        return console_edition || arcade_only ? 0 : 1;
+    }
     void on_texture_decoded(const dream::render::TextureInfo& info, std::uint64_t,
                             std::span<std::uint32_t> pixels) const override {
         decode_picture(info, pixels);
@@ -268,6 +276,7 @@ public:
 Session session;
 bool skip_warning = true;
 bool console_edition = false;
+bool arcade_only = false;
 bool kenoh_enabled = false;
 
 bool native::title_wait(Ctx& c, Memory& m) {

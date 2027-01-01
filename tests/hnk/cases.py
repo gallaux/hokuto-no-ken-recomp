@@ -99,7 +99,6 @@ def modes():
                   options='win_point=0\n', env=slow, arcade=True)
     yield Job('quit', 4000, keys('up@1000 a@1060 left@1120 a@1180'), closes, every=200)
     yield Job('quit_no', 1700, keys('up@1000 a@1060 a@1180 down@1260 a@1320'), visits(SELECT), every=200)  # NO, then ARCADE
-    yield Job('no_disc', 300, [], says('Run: python tools/hnk/prepare_ps2.py'), env={'HNK_PS2_DIR': 'nowhere'}, code=3)
     # Damaged PS2 files: the album says so and lets go, and the arcade game still plays.
     yield Job('bad_disc', 3000, HISTORY + keys('a@1500') + seq(1560, 'up up up up up up a') + ['a@2100'],
               both(visits(SELECT, VERSUS), says('art.pak is missing or damaged')), env={'HNK_PS2_DIR': 'packs'},
@@ -468,6 +467,23 @@ def dev():
               both(says('voice bank 0 line 0'), says('voice bank 0 line 7')))
 
 
+def no_disc():
+    """Without the PS2 files: the arcade machine, with coins, its own pictures and its own music."""
+    nowhere = {'HNK_PS2_DIR': os.path.join(ROOT, 'docs')}
+    plays = both(visits(SELECT, VERSUS, FIGHT), silent('uploads replaced'), says('only the Arcade edition'))
+    yield Job('no_disc', 6400, [f'coin@{2000}'] + [f'start@{f}' for f in range(600, 3600, 100)] + mash(3650, 6400, 40), plays, env=nowhere, sound=True)
+
+    def disc_added(r):
+        later = play(Job('no_disc_later', 1700, keys('down@1000 a@1040'), None, settings=r.read('config.toml')))
+        shutil.rmtree(later.folder, ignore_errors=True)
+        return [] if SELECT in later.scenes else [f'with the disc it is still the arcade machine: {later.scenes}']
+    # A start without the disc leaves nothing behind that keeps the Console edition away once the disc is there.
+    yield Job('no_disc_first', 900, [], disc_added, env=nowhere)
+    # Asking for the other edition does not help.
+    yield Job('no_disc_console', 1500, keys('down@1000 a@1040'), lambda r: [] if SELECT not in r.scenes else ['it has the PS2 menu'],
+              env=nowhere, options='language=0\n')
+
+
 def picking():
     """One pad picks both fighters: its own, then the opponent. The second pad has no say."""
     def who(one, two):
@@ -509,5 +525,5 @@ def states():
     yield Job('state_arcade', 2000, [], both(says('state.layout_failed'), silent('state.loaded')), env=load, arcade=True, before=from_console)
 
 
-GROUPS = dict(states=states, picking=picking, walls=walls, dev=dev, startup=startup, modes=modes, options=options, filters=filters, kenoh=kenoh, training=training, survival=survival, history=history,
+GROUPS = dict(states=states, no_disc=no_disc, picking=picking, walls=walls, dev=dev, startup=startup, modes=modes, options=options, filters=filters, kenoh=kenoh, training=training, survival=survival, history=history,
               pictures=pictures, computer=computer, balance=balance, jagi=jagi, soak=soak)
