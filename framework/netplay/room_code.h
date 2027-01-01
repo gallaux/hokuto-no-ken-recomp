@@ -15,9 +15,12 @@ inline unsigned default_port() {
     return given ? static_cast<unsigned>(std::atoi(given)) : kUsualPort;
 }
 
+// A host that finds the port taken uses one of the next. A code can say which.
+constexpr unsigned kNearbyPorts = 3;
+
 struct Endpoint {
     std::string ip;  // dotted IPv4
-    unsigned port = kUsualPort;
+    unsigned port = default_port();
 };
 
 // Automatic runs show no window. They also keep to this computer: a port open to the network makes
@@ -30,9 +33,10 @@ inline bool tests_hidden() {
 using PlayerName = std::array<char, 12>;
 PlayerName clean_name(std::string_view text);
 
-// A short code in place of the host's address: "ABCD-EFGH" for the usual port, "ABCD-EFGH-IKLM" for
-// another. The address is all it holds, so no server is needed to find the game, and whoever has
-// the code has the address.
+// A short code in place of the host's address, "ABCD-EFGH". The address is all it holds, so no
+// server is needed to find the game, and whoever has the code has the address. Nothing for a port
+// that is not one of the nearby ones.
+constexpr int kCodeLetters = 8;
 std::string code_of(const Endpoint& where);
 // Reads a code, or a plain "1.2.3.4" or "1.2.3.4:5678". Nothing when it is neither or mistyped.
 std::optional<Endpoint> read_code(std::string_view text);

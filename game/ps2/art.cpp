@@ -146,13 +146,15 @@ void fill_marked(std::span<std::uint32_t> pixels, std::size_t width) {
     }
 }
 
+constexpr std::array<const char*, 2> kArcadePs2{"Arcade", "PS2"};
+
 class Art final : public Patch {
 public:
     Art()
         : Patch({"ps2_art",
-                 "PS2 artwork",
-                 "Use the cleaner PS2 stage backgrounds, portraits and colours.",
-                 dream::MenuOption::toggle(true),
+                 "Artwork",
+                 "The stage backgrounds, portraits and colours: the PS2's are cleaner.",
+                 dream::MenuOption::either(kArcadePs2, true),
                  false,
                  {},
                  dream::PatchPage::Display}) {}

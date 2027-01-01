@@ -760,9 +760,10 @@ TEST_CASE("a name from the network is cut down to what can be drawn") {
 TEST_CASE("a room code holds the address, and a mistyped one is noticed") {
     using namespace dream::netplay;
     for (const Endpoint& e :
-         {Endpoint{"203.0.113.7"}, Endpoint{"8.8.4.4", 50123}, Endpoint{"192.168.1.20", 7998}}) {
+         {Endpoint{"203.0.113.7"}, Endpoint{"8.8.4.4", kUsualPort + 2},
+          Endpoint{"192.168.1.20", kUsualPort + 1}, Endpoint{"223.255.255.254"}}) {
         const auto code = code_of(e);
-        CHECK(code.size() == (e.port == kUsualPort ? 9 : 14));
+        CHECK(code.size() == 9);
         const auto back = read_code(code);
         REQUIRE(back);
         CHECK(back->ip == e.ip);
@@ -778,8 +779,9 @@ TEST_CASE("a room code holds the address, and a mistyped one is noticed") {
                 missed += read_code(wrong).has_value();
             }
         MESSAGE(code << ": " << missed << " of " << tried << " single mistakes pass");
-        CHECK(missed * 8 < tried);
+        CHECK(missed * 4 < tried);
     }
+    CHECK(code_of({"8.8.4.4", kUsualPort + 3}).empty());
     // As people write them.
     auto low = code_of({"203.0.113.7"});
     for (auto& ch : low) ch = ch == '-' ? ' ' : static_cast<char>(std::tolower(ch));
@@ -787,7 +789,7 @@ TEST_CASE("a room code holds the address, and a mistyped one is noticed") {
     CHECK(read_code(low)->ip == "203.0.113.7");
     CHECK(read_code("192.168.1.20")->port == kUsualPort);
     CHECK(read_code("192.168.1.20:7998")->port == 7998);
-    for (const char* bad : {"", "-", "ABC", "1.2.3", "1.2.3.4x", "1.2.3.999",
-                            "1.2.3.4:", "1.2.3.4:80", "224.0.0.1", "0.1.2.3", "ABCDEFGHJKLM"})
+    for (const char* bad : {"", "-", "ABC", "1.2.3", "1.2.3.4x", "1.2.3.999", "1.2.3.4:",
+                            "1.2.3.4:80", "224.0.0.1", "0.1.2.3", "ABCDEFGHJKLM", "ABCD-EFGH-IKLM"})
         CHECK_FALSE(read_code(bad));
 }

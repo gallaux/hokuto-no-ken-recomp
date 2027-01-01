@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -92,6 +93,7 @@ struct Live {
 
     dream::render::Window& window;
     dream::render::ui::ImGuiOverlay imgui;
+    std::span<const char* const> shown_patches, button_names;  // as in GameProfile
     dream::render::DisplayList decoder;
     dream::render::FramebufferInfo shown;
     std::vector<std::uint32_t> pixels;
@@ -132,6 +134,8 @@ private:
     unsigned pending_requests_ = 0;
     unsigned fixed_scale_steps_ = 0;
     render::PresentationOptions presentation_{};
+    std::array<unsigned, 3> pointer_counts_{};  // the mouse as the game was told
+    int pointer_wheel_ = 0;
     std::array<RenderedTarget, kRenderTargetCount> targets_;
     RenderedTarget* shown_target_ = nullptr;
     // Normal play renders directly to GPU targets, without updating the CPU

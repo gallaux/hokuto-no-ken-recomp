@@ -20,6 +20,8 @@
 | `menu/survival.cpp`, `ranking.cpp` | Survival and the rankings |
 | `menu/history.cpp`, `history_battle.cpp`, `unlocks.cpp` | album, its battles, what earns each picture |
 | `menu/balance.cpp` | the PS2's changes to the fighters |
+| `menu/cheats.cpp` | the cheats |
+| `menu/pointer.cpp` | the mouse in the game's own menus. They say where their lines are as they draw them |
 | `menu/dev_menu.cpp` | the developers' menu and the debug pages of a fight |
 | `menu/wide.cpp` | widescreen |
 | `menu/pictures.cpp` | draws PS2 pictures with the game's own routine |
@@ -66,7 +68,7 @@ compare their memory.
 
     python tests/hnk/run.py [GROUP or TEST ...] [--pictures] [--keep] [--jobs N]
 
-Plays about 170 short games in hidden windows and says what failed: five minutes for all. Groups: `dev`, `picking`, `walls`, `states`, `startup`, `modes`, `options`, `kenoh`,
+Plays about 200 short games in hidden windows and says what failed: seven minutes for all. Groups: `dev`, `picking`, `walls`, `states`, `startup`, `modes`, `options`, `kenoh`,
 `training`, `survival`, `history`, `pictures`, `computer`, `balance`, `jagi`, `soak`. `--pictures` puts an overview of each in
 `local/test-runs/sheets`. The tests are in `cases.py`; a test is a list of presses, `a@1200` being button A at frame 1200, and a check.
 
@@ -91,8 +93,11 @@ plays with wrong guesses on purpose and compares everything after each step back
 | `HNK_PADS=0sq@10,0k20@90`, `HNK_PAD_KIND=1` | on KEY CONFIG: buttons and keys; which controller to be |
 | `DREAM_SAVE_AT=N`, `DREAM_LOAD_AT=N`, `DREAM_CHOOSE_AT=N` | save and load a state at a frame; restart as after choosing the other edition |
 | `DREAM_MATCH_KEYS`, `_SEED`, `_LINE`, `_PORT`, `_PICTURES` | one side of an online match: buttons, chance, a bad line, its port, pictures |
-| `DREAM_MENU_AT` | opens the menu of the Tab key at a picture |
+| `DREAM_MENU_AT`, `DREAM_MENU_SET=level=4` | opens the menu of the Tab key at a picture; turns a line of it |
+| `HNK_DEV_AT` | opens the developers' menu at a picture |
+| `HNK_MOUSE="200,310@1100 c200,310@1120 r0,0@1200"` | where the mouse goes, clicks, and clicks with its right button. `w0,-3@1250` turns the wheel |
 | `DREAM_NO_ROUTER`, `DREAM_ROUTER=URL` | leave the router alone; a pretend one |
+| `HNK_TYPE=TEXT` | what is typed on TYPE A CODE |
 | `HNK_ONLINE="3 1"` | the VS ONLINE pages in a given state, without a network |
 | `HNK_SCENE=0`, `HNK_STAGE=N`, `HNK_DEBUG=1:8` | [hidden content](hidden-content.md): a screen in place of the title, a stage, a page of the debug menu |
 | `HNK_SETUP="2 7"` | the setup of an unknown controller, at its eighth question |

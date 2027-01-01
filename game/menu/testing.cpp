@@ -60,9 +60,18 @@ void leftovers(Memory& m) {
         m.write32(m.read32(kStageState) + 204, static_cast<std::uint32_t>(std::atoi(stage)));
 }
 
+// HNK_DEV_AT: opens the developers' menu at that screen refresh, as the menu of the Tab key does.
+void dev_menu_at() {
+    static const char* at = std::getenv("HNK_DEV_AT");
+    static int left = at ? std::atoi(at) : 0;
+    if (left && --left == 0)
+        session.dev_asked = 1;
+}
+
 }  // namespace
 
 void test_frame(Memory& m) {
+    dev_menu_at();
     leftovers(m);
     trace_scenes(m);
     cap_round(m);

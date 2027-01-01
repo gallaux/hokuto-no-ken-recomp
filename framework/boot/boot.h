@@ -53,7 +53,13 @@ struct GameProfile {
     // Authorize only identity pairs with interchangeable machine and frame layouts.
     bool (*accept_legacy_slot)(std::uint64_t stored, std::uint64_t current) = nullptr;
     bool show_master_volume = false;
-    AudioMenu audio_menu() const noexcept {
+    std::span<const char* const> button_names = {};  // the lines of key_roles
+    // Patches the game's own menus show as well, from kPatchSetting on.
+    std::span<const char* const> shown_patches = {};
+    bool (*own_volumes)() = nullptr;  // the game's menus have them, and share them with ours
+    AudioMenu audio_menu(bool match = false) const noexcept {
+        if (!match && own_volumes && own_volumes())
+            return AudioMenu::Master;
         if (audio_sources)
             return AudioMenu::Groups;
         return show_master_volume ? AudioMenu::Master : AudioMenu::Hidden;

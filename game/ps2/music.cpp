@@ -201,13 +201,15 @@ private:
     std::array<Channel, 64> channels_{};
 };
 
+constexpr std::array<const char*, 2> kArcadePs2{"Arcade", "PS2"};
+
 class Music final : public Patch {
 public:
     Music()
         : Patch({"ps2_music",
-                 "PS2 music",
-                 "Play the 48 kHz stereo PS2 soundtrack instead of the arcade's mono version.",
-                 dream::MenuOption::toggle(true),
+                 "Music",
+                 "The PS2's soundtrack is stereo at 48 kHz, the arcade's is mono.",
+                 dream::MenuOption::either(kArcadePs2, true),
                  false,
                  {},
                  dream::PatchPage::Sound}) {}
@@ -236,13 +238,12 @@ class AlternateMixes final : public Patch {
 public:
     AlternateMixes()
         : Patch({"ps2_alternate_mixes",
-                 "PS2 alternate mixes",
-                 "Two songs were remixed for the PS2. Off keeps the arcade mixes. Needs PS2 music.",
-                 dream::MenuOption::toggle(false),
+                 "Song mixes",
+                 "Two songs were remixed for the PS2. Needs its music.",
+                 dream::MenuOption::either(kArcadePs2, false),
                  false,
                  {},
                  dream::PatchPage::Sound,
-                 false,
                  false,
                  "edition",
                  1}) {}

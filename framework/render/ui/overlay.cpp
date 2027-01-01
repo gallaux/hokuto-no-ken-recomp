@@ -42,7 +42,7 @@ ImGuiOverlay::Page ImGuiOverlay::parent_page(Page page) {
             return Page::ComboList;
         case Page::Arcade:
         case Page::Cheats:
-            return Page::Game;
+            return Page::Extra;
         default:
             return Page::Main;
     }
@@ -60,13 +60,10 @@ bool ImGuiOverlay::handle_back() {
         choices_.reset();
         return true;
     }
-    if (asked_patch_) {
-        asked_patch_.reset();
-        return true;
-    }
-    if (page_ == Page::Main)
-        return false;
+    const bool closes = page_ == Page::Main || page_ == Page::Quit;
     page_ = parent_page(page_);
+    if (closes)
+        return false;
     return true;
 }
 
@@ -76,10 +73,20 @@ void ImGuiOverlay::show_controls() {
     page_ = Page::GameInput;
 }
 
+void ImGuiOverlay::ask_quit() {
+    std::lock_guard lock(mutex_);
+    choices_.reset();
+    reset_input();
+    last_drawn_page_.reset();
+    page_ = Page::Quit;
+    navigation_[static_cast<std::size_t>(page_)].select_on_open(0);
+}
+
 void ImGuiOverlay::reopen_menu() {
     std::lock_guard lock(mutex_);
+    if (page_ == Page::Quit)
+        page_ = Page::Main;
     // Tab hides the current page. Returning with Esc is a separate operation.
-    asked_patch_.reset();
     reset_input();
     last_drawn_page_.reset();
     if (!match_mode_ && !config_path_.empty())
@@ -91,7 +98,7 @@ void ImGuiOverlay::draw_main_page(Actions& actions, float scale) {
 
     if (nav().row("##resume", i18n::tr(match_mode_ ? "menu.resume_match" : "menu.resume"), scale))
         actions.resume = true;
-    ImGui::Separator();
+    draw_rule(scale);
 
     // As the game's own Option screen has them.
     if (!match_mode_ && nav().row("##game", i18n::tr("menu.game"), scale, ">"))
@@ -103,42 +110,53 @@ void ImGuiOverlay::draw_main_page(Actions& actions, float scale) {
     if (audio_menu_ != AudioMenu::Hidden &&
         nav().row("##audio", i18n::tr("menu.audio"), scale, ">"))
         page_ = Page::Audio;
-    ImGui::Separator();
+    if (!match_mode_ && nav().row("##extra", i18n::tr("menu.extra"), scale, ">"))
+        page_ = Page::Extra;
+    draw_rule(scale);
 
     if (!match_mode_) {
         if (lobby_available_ && nav().row("##lan", i18n::tr("menu.lan"), scale, ">"))
             actions.open_lobby = true;
         if (nav().row("##states", i18n::tr("menu.states"), scale, ">"))
             page_ = Page::States;
-        ImGui::Separator();
+        draw_rule(scale);
         if (nav().row("##restart", i18n::tr("menu.restart"), scale))
             actions.restart = true;
     }
     if (nav().row("##exit", i18n::tr(match_mode_ ? "menu.leave_match" : "menu.exit"), scale))
         actions.quit = true;
 
-    ImGui::Separator();
+    draw_rule(scale);
     draw_centered_text(i18n::tr("menu.main_hint"), kHintCol);
 }
 
-// What changes the game itself.
+// How a match is played.
 void ImGuiOverlay::draw_game_page(Actions& actions, float scale) {
     draw_title(i18n::tr("menu.game"), scale);
-    if (draw_restart_question(actions, scale))
-        return;
     draw_patches(actions, scale, PatchPage::Game);
     draw_game_speed(scale);
+    draw_rule(scale);
+    if (nav().row("##back", i18n::tr("ui.back"), scale))
+        page_ = parent_page(page_);
+    draw_rule(scale);
+    draw_patch_note(PatchPage::Game, scale);
+}
+
+// What else there is.
+void ImGuiOverlay::draw_extra_page(Actions& actions, float scale) {
+    draw_title(i18n::tr("menu.extra"), scale);
+    draw_patches(actions, scale, PatchPage::Extra);
     if (!arcade_settings_.empty() &&
         nav().row("##arcade_settings", i18n::tr("menu.arcade_settings"), scale, ">"))
         page_ = Page::Arcade;
     if (has_patches(PatchPage::Cheats) &&
         nav().row("##cheats", i18n::tr("menu.cheats"), scale, ">"))
         page_ = Page::Cheats;
-    ImGui::Separator();
+    draw_rule(scale);
     if (nav().row("##back", i18n::tr("ui.back"), scale))
         page_ = parent_page(page_);
-    ImGui::Separator();
-    draw_patch_note(PatchPage::Game, scale);
+    draw_rule(scale);
+    draw_patch_note(PatchPage::Extra, scale);
 }
 
 void ImGuiOverlay::draw_language_row(Actions& actions, float scale) {
@@ -171,7 +189,7 @@ void ImGuiOverlay::sync_slots(unsigned current, const std::array<std::string, 9>
 void ImGuiOverlay::draw_states_page(Actions& actions, float scale) {
     draw_title(dream::i18n::tr("menu.states"), scale);
     if (menu_skin)
-        scale *= 0.88f;  // all nine at once
+        scale *= 0.85f;  // all nine at once
 
     std::vector<std::string> slots;
     for (unsigned i = 1; i <= slot_labels_.size(); ++i) slots.push_back(std::to_string(i));
@@ -185,7 +203,7 @@ void ImGuiOverlay::draw_states_page(Actions& actions, float scale) {
     if (actions.save_slot || actions.load_slot)
         actions.select_slot = current_slot_;
 
-    ImGui::Separator();
+    draw_rule(scale, 6);
     for (unsigned i = 0; i < slot_labels_.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const bool current = current_slot_ == i + 1;
@@ -199,10 +217,10 @@ void ImGuiOverlay::draw_states_page(Actions& actions, float scale) {
     if (actions.select_slot)
         current_slot_ = actions.select_slot;
 
-    ImGui::Separator();
+    draw_rule(scale, 6);
     if (nav().row("##back", dream::i18n::tr("ui.back"), scale))
         page_ = Page::Main;
-    ImGui::Separator();
+    draw_rule(scale, 6);
     draw_centered_text(dream::i18n::tr("state.hint"), kHintCol);
 }
 
@@ -213,6 +231,7 @@ constexpr float kPageWide = 584, kPageTop = 106;
 MenuHeading ImGuiOverlay::heading() const {
     switch (page_) {
         case Page::Main:
+        case Page::Quit:
             return MenuHeading::Main;
         case Page::Video:
             return MenuHeading::Display;
@@ -221,9 +240,11 @@ MenuHeading ImGuiOverlay::heading() const {
         case Page::States:
             return MenuHeading::States;
         case Page::Game:
+            return MenuHeading::Game;
+        case Page::Extra:
         case Page::Arcade:
         case Page::Cheats:
-            return MenuHeading::Game;
+            return MenuHeading::Extra;
         default:
             return MenuHeading::Controls;
     }
@@ -350,6 +371,17 @@ void ImGuiOverlay::draw_contents(const OverlayState& state, Actions& actions) {
                     break;
                 case Page::Game:
                     draw_game_page(actions, scale);
+                    break;
+                case Page::Quit:
+                    draw_centered_text(i18n::tr("menu.ask_quit"), kTitleCol);
+                    draw_rule(scale);
+                    if (nav().row("##quit_no", i18n::tr("patch.no"), scale))
+                        actions.resume = true;
+                    if (nav().row("##quit_yes", i18n::tr("patch.yes"), scale))
+                        actions.quit = true;
+                    break;
+                case Page::Extra:
+                    draw_extra_page(actions, scale);
                     break;
                 case Page::Arcade:
                     draw_arcade_settings_page(actions, scale);

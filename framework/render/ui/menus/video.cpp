@@ -72,7 +72,7 @@ void ImGuiOverlay::draw_game_speed(float scale) {
 ImGuiOverlay::Display ImGuiOverlay::display() const {
     const auto filter = video_filter();
     std::lock_guard lock(mutex_);
-    return {filter, screen_mode_, wide_, speed_};
+    return {filter, screen_mode_, wide_, speed_, stretch_};
 }
 
 void ImGuiOverlay::set_screen_mode(int mode) {
@@ -83,7 +83,8 @@ void ImGuiOverlay::set_screen_mode(int mode) {
     save_config_toml();
 }
 
-ImGuiOverlay::Actions ImGuiOverlay::change_display(int filter, bool wide, int speed, bool reset) {
+ImGuiOverlay::Actions ImGuiOverlay::change_display(int filter, bool wide, int speed, bool stretch,
+                                                   bool reset) {
     std::lock_guard lock(mutex_);
     Actions actions;
     const auto turned = [](std::size_t at, int by, std::size_t count) {
@@ -94,9 +95,12 @@ ImGuiOverlay::Actions ImGuiOverlay::change_display(int filter, bool wide, int sp
     const auto now = filter_index(options, video_filter_);
     video_filter_ = options[reset ? 0 : turned(now, filter, options.size())].mode;
     const auto at = std::ranges::lower_bound(kSpeeds, speed_.load()) - kSpeeds.begin();
-    if (speed)
+    if (speed == kDefaultSpeed)
+        speed_ = kDefaultSpeed;
+    else if (speed)
         speed_ = kSpeeds[turned(static_cast<std::size_t>(at), speed, kSpeeds.size())];
     wide_ = !reset && wide_ != wide;
+    stretch_ = !reset && stretch_ != stretch;
     save_config_toml();
     actions.video_filter = video_filter_;
     actions.presentation_changed = true;
@@ -132,7 +136,7 @@ void ImGuiOverlay::set_sprite_filters_available(bool available) {
 
 void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
     draw_title(dream::i18n::tr("menu.video"), scale);
-    draw_language_row(actions, scale);
+    draw_patches(actions, scale, PatchPage::Display, true);
 
     if (kBackends.size() > 1 && !match_mode_) {
         std::vector<std::string> backends;
@@ -176,8 +180,6 @@ void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
         }
     }
 
-    draw_patches(actions, scale, PatchPage::Display);
-
     if (const auto mode = choice_row(
             "##screen_mode", i18n::tr("video.screen"), scale,
             {i18n::tr("video.window"), i18n::tr("video.borderless"), i18n::tr("video.fullscreen")},
@@ -209,12 +211,14 @@ void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
         save_config_toml();
         actions.presentation_changed = true;
     }
+    draw_patches(actions, scale, PatchPage::Display);
+    draw_language_row(actions, scale);
 
-    ImGui::Separator();
+    draw_rule(scale);
     if (nav().row("##back6", dream::i18n::tr("ui.back"), scale))
         page_ = Page::Main;
 
-    ImGui::Separator();
+    draw_rule(scale);
     if (has_patches(PatchPage::Display))
         draw_patch_note(PatchPage::Display, scale);
     else

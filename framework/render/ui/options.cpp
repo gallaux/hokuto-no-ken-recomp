@@ -17,6 +17,10 @@ std::optional<int> ImGuiOverlay::option_row(const char* id, const char* label, f
     }
     switch (option.kind) {
         case MenuOption::Kind::Bool:
+            if (option.labels.size() == 2)
+                return choice_row(id, label, scale,
+                                  {i18n::tr(option.labels[0]), i18n::tr(option.labels[1])}, current,
+                                  option.default_value);
             return toggle_row(id, label, scale, current != 0, option.default_value != 0);
         case MenuOption::Kind::Choice: {
             std::vector<std::string> labels;
@@ -90,7 +94,7 @@ void ImGuiOverlay::draw_choices(float scale) {
             choices_->answer = static_cast<int>(i);
         ImGui::PopID();
     }
-    ImGui::Separator();
+    draw_rule(scale);
     if (nav().row("##back", dream::i18n::tr("ui.back"), scale))
         choices_.reset();
     draw_centered_text(dream::i18n::tr("ui.choice_hint"), kHintCol);

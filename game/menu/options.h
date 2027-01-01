@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 
 #include "dream/runtime/memory.h"
@@ -9,10 +10,19 @@
 
 namespace dream {
 struct AudioLevels;
+namespace boot {
+class Patch;
 }
+}  // namespace dream
 
 namespace hnk {
 
+// The lines of the Option screen, for the menu of the Tab key: one value, in both.
+std::unique_ptr<dream::boot::Patch> option_patch(std::size_t n);
+std::unique_ptr<dream::boot::Patch> make_dev_menu_patch();
+
+// The edges of a 16:9 picture, with a little to spare, where 0 to 640 is the PS2's.
+constexpr float kSideLeft = -108, kSideRight = 748;
 std::filesystem::path save_folder();  // where settings and records are kept
 // Writes a small file in one step, so that a crash never leaves half of one.
 void write_save(const std::filesystem::path& path, const std::string& text);
@@ -32,6 +42,7 @@ void leave_online_rules();
 // The first page, for others to cover.
 void draw_option_page(const dream::sh4::Ctx& c, dream::Memory& m, int heading);  // empty
 void draw_option_background(const dream::sh4::Ctx& c, dream::Memory& m);
+bool take_option_drawn();  // whether the screen or its background was drawn since the last call
 bool option_screen(const dream::sh4::Ctx& c, dream::Memory& m, std::uint32_t keys);
 // Loads voices asked for by the Option screen. Must be the last thing a native override does: the
 // loader switches guest tasks, which drops every host frame below it.

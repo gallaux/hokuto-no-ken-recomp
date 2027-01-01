@@ -9,6 +9,7 @@
 
 #include "dream/log.h"
 
+#include "netplay/room_code.h"
 #include "netplay/transport/sockets.h"
 
 namespace dream::netplay {
@@ -256,8 +257,9 @@ Opening open_router(unsigned port) {
             if (!is_public(ip) && !std::getenv("DREAM_ROUTER"))
                 continue;  // behind a second router or the provider's: opening this one leads
                            // nowhere
-            // Another computer may have the same port already.
-            for (unsigned outside = port; outside < port + 6 && outside < 65536; ++outside) {
+            // Another computer may have the same port already. A code can say so much.
+            for (unsigned outside = default_port(); outside < default_port() + kNearbyPorts;
+                 ++outside) {
                 for (const char* seconds : {"7200", "0"}) {  // some only know "for ever"
                     const auto done = call(
                         control, "AddPortMapping",

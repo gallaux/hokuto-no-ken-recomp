@@ -79,6 +79,8 @@ constexpr BuiltinRow kBuiltin[] = {
     {"menu.video", "Display", "画面设置", "畫面設定"},
     {"menu.audio", "Sound", "声音设置", "聲音設定"},
     {"menu.game", "Game", "游戏", "遊戲"},
+    {"menu.ask_quit", "Quit the game?", "退出游戏？", "離開遊戲？"},
+    {"menu.extra", "Extra", "其他", "其他"},
     {"menu.arcade_settings", "Arcade Machine", "街机设置", "街機設定"},
     {"menu.cheats", "Cheats", "作弊选项", "作弊選項"},
     {"menu.language", "Menu Language", "界面语言", "介面語言"},
@@ -156,7 +158,6 @@ constexpr BuiltinRow kBuiltin[] = {
     {"ui.off", "< OFF >", "< 关 >", "< 關 >"},
     {"ui.capture_hint", "Use the selected device   Esc Cancel", "请操作所选设备进行绑定   Esc 取消",
      "請操作所選裝置進行綁定   Esc 取消"},
-    {"ui.own_buttons", "Attack buttons", "攻击键", "攻擊鍵"},
     {"ui.input_hint", "←/→ Switch   Enter Set   Del Clear/Reset   Esc Back",
      "←/→ 切换   Enter 设置   Del 清除/还原   Esc 返回",
      "←/→ 切換   Enter 設定   Del 清除/還原   Esc 返回"},
@@ -232,8 +233,6 @@ constexpr BuiltinRow kBuiltin[] = {
      "↑/↓ 選擇   ←/→ 調整   Esc 返回"},
 
     // Patches
-    {"patch.ask_restart", "This needs a restart. Restart the game?",
-     "此更改需要重启。现在重启游戏吗？", "此變更需要重新啟動。現在重新啟動遊戲嗎？"},
     {"patch.yes", "Yes", "是", "是"},
     {"patch.no", "No", "否", "否"},
     {"patch.saved_notice", "Saved — restart game to apply", "已保存，重启游戏后生效",

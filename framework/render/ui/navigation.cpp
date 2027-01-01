@@ -110,6 +110,9 @@ void draw_dressed(ImDrawList* draw, ImVec2 pos, float width, float height, float
                                       IM_COL32(150, 16, 10, 120), IM_COL32(150, 16, 10, 0),
                                       IM_COL32(150, 16, 10, 0), IM_COL32(150, 16, 10, 120));
     float from = right;
+    // The signs of a controller's buttons have colours of their own.
+    if (value && std::string_view(value).find('\xee') != std::string_view::npos)
+        bright = true;
     std::string_view text = value ? value : "";
     if (text.ends_with(">") && !text.starts_with("<")) {
         const float s = 5 * scale;

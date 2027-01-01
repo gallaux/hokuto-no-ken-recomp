@@ -45,7 +45,7 @@ public:
         bool open_lobby = false;
         bool restart = false;
         bool restart_renderer = false;
-        bool patch_chosen = false;  // with restart: because of a setting
+        bool patch_chosen = false;  // over what a command line had chosen
         bool quit = false;
         bool request_capture = false;
         bool cancel_capture = false;
@@ -88,6 +88,24 @@ public:
     void set_crop_locked(bool locked);
     // The game has its own screen for the attack buttons.
     void set_own_buttons(bool own) { own_buttons_ = own; }
+    // The attack buttons of a game with a screen of its own for them: what each line is called,
+    // the line each of the eight buttons of a controller is for, and the key of each line.
+    static constexpr std::size_t kOwnLines = 12;
+    struct OwnButtons {
+        std::array<std::uint8_t, 8> pad{};
+        std::array<int, kOwnLines> keys{};  // scancodes, 0 for none
+    };
+    // Changes places, so that a button has one line and a key too.
+    struct OwnChange {
+        int player = 0;
+        int line = 0;    // or -1: everything as it was at first
+        int button = 0;  // of a controller, or a scancode
+        bool pad = false;
+    };
+    static void change(std::array<OwnButtons, 2>& buttons, const OwnChange& change);
+    void sync_own_buttons(std::span<const char* const> names,
+                          const std::array<OwnButtons, 2>& buttons);
+    std::vector<OwnChange> take_own_changes();
     // The keyboard by choice, or again whatever is there.
     void use_keyboard(int player, bool yes);
     bool pad_learnt(int player) const;
@@ -99,10 +117,15 @@ public:
         int screen = 0;
         bool wide = false;
         int speed = 100;
+        bool stretch = false;
     };
     Display display() const;
+    static constexpr int kDefaultSpeed = 100;  // also as the step that leads to it
     // Turns each by so many steps, or puts them back to their defaults, and saves them.
-    Actions change_display(int filter, bool wide, int speed, bool reset);
+    Actions change_display(int filter, bool wide, int speed, bool stretch, bool reset);
+    // The same for a patch, which counts from the next start.
+    void turn_patch(std::string_view key, int by);
+    int patch_choice(std::string_view key) const;
     void set_screen_mode(int mode);  // 0 window, 1 borderless, 2 full screen
     AudioLevels audio_levels() const;
     void set_audio_menu(AudioMenu menu);
@@ -119,6 +142,8 @@ public:
     bool handle_back();
     void reopen_menu();
     void show_controls();
+    void ask_quit();  // the question, in place of the page
+    void bind_key(ArcadeAction action, const std::string& key);  // on the keyboard; saved
     ArcadeInputMap take_arcade_input() const;
     int game_speed() const { return speed_.load(std::memory_order_relaxed); }
 
@@ -135,9 +160,11 @@ private:
         Video,
         Audio,
         Game,
+        Extra,
         Arcade,
         Cheats,
         States,
+        Quit,
         Choices
     };
     static Page parent_page(Page page);
@@ -165,20 +192,20 @@ private:
     void draw_contents(const OverlayState& state, Actions& actions);
     void draw_main_page(Actions& actions, float scale);
     void draw_game_page(Actions& actions, float scale);
+    void draw_extra_page(Actions& actions, float scale);
     void draw_language_row(Actions& actions, float scale);
     void draw_states_page(Actions& actions, float scale);
     void draw_input_page(float scale);
     void draw_video_page(Actions& actions, float scale);
     void draw_audio_page(Actions& actions, float scale);
     void draw_cheats_page(Actions& actions, float scale);
-    bool draw_restart_question(Actions& actions, float scale);
-    void draw_patches(Actions& actions, float scale, PatchPage group);
+    void draw_patches(Actions& actions, float scale, PatchPage group, bool above = false);
     void draw_patch_note(PatchPage group, float scale);
     bool has_patches(PatchPage group) const;
     bool patch_shown(const PatchMenuEntry& entry) const;
     void draw_backdrop(float scale) const;
     MenuHeading heading() const;
-    enum class TargetKind { None, Action, Combo };
+    enum class TargetKind { None, Action, Own, Combo };
     struct Target {
         TargetKind kind = TargetKind::None;
         int action = -1;
@@ -204,6 +231,10 @@ private:
     bool is_capturing() const noexcept { return capturing_.kind != TargetKind::None; }
     const input::DeviceInfo* active_device(int slot) const;
     bool own_buttons_for(int slot) const;
+    void draw_own_row(std::size_t line, Actions& actions, float scale);
+    void ask_own(const OwnChange& change);
+    void take_key_from_own(int key);
+    bool key_has_use(const std::string& key) const;
     bool device_available(int slot) const;
     std::vector<ArcadeInputMap::Pad> known_pads() const;
     void draw_device_selector(Actions& actions, float scale, bool system);
@@ -218,6 +249,8 @@ private:
     struct PatchItem {
         PatchMenuEntry menu;
         int value;
+        bool chosen = false;  // in this run: show it, and not what the run uses
+        int shown() const { return chosen ? value : menu.running.value_or(value); }
     };
     struct ArcadeItem {
         ArcadeSettingEntry menu;
@@ -250,6 +283,9 @@ private:
     std::atomic<int> speed_{100};  // of the game, in percent; read by the guest thread
     bool crop_locked_ = false;
     std::atomic<bool> own_buttons_{false};
+    std::vector<const char*> own_names_;
+    std::array<OwnButtons, 2> own_lines_{};
+    std::vector<OwnChange> own_asked_;  // for the host to take
     int screen_mode_ = 0;
     VideoFilter video_filter_ = VideoFilter::Original;
     AudioLevels audio_levels_{};
@@ -260,7 +296,6 @@ private:
     bool backend_fallback_ = false;
     bool backend_changed_ = false;
     bool patches_dirty_notice_ = false;
-    std::optional<std::pair<std::size_t, int>> asked_patch_;  // "restart?" is open for this one
     Page page_ = Page::Main;
     std::optional<Page> last_drawn_page_;
     std::array<MenuNavigation, static_cast<std::size_t>(Page::Choices) + 1> navigation_;

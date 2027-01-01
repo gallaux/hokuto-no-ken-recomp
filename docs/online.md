@@ -7,13 +7,13 @@ Two players, two computers, no server and no account. It needs the Console editi
 | One of you | The other |
 |---|---|
 | VS ONLINE > **HOST A GAME** | VS ONLINE > **TYPE A CODE** |
-| Gives the code on the screen to the other, like `KRMT-BXAV` | Types it |
+| Gives the code on the screen to the other, like `KRMT-BXAV`, always eight letters | Types it, with or without the dash |
 | Picks START once the other is there | Waits for the host |
 
 A game on the same network is listed by itself, without a code.
 
 - **The host is player 1**, the other one player 2. Each plays with their own player 1 buttons.
-- **The host's settings count for both**: GAME OPTION, EXTRA, language and widescreen.
+- **The host's settings count for both**: GAME OPTION, language and widescreen.
 - **NAME**, up to ten letters, is what the other player sees. Until you pick one it is the first word of your login name on the computer, or `PLAYER` and a number.
 - Change buttons before the match. There is no KEY CONFIG in its pause menu.
 
@@ -23,9 +23,9 @@ A game on the same network is listed by itself, without a code.
 
 | | |
 |---|---|
-| The other one cannot reach the host | The game asks the host's router to let them in (UPnP). If the router refuses, open UDP port 7997 in it, **or let the other player host** |
+| The other one cannot reach the host | The game asks the host's router to let them in (UPnP). If the router refuses, open the UDP port it names in it (7997 as a rule), **or let the other player host** |
 | Windows asks about the firewall | Allow it, for the host at least |
-| It says that the games differ | Both need the same version of this program and the same PS2 files |
+| The code is refused, or it says that the games differ | Both need the same version of this program, and PS2 files made with it |
 | It jumps | The line is slow or loses packets. A cable is better than wireless |
 
 ## What is tried and what is not

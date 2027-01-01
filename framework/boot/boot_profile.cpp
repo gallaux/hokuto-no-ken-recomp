@@ -1,7 +1,7 @@
 #include "boot/boot_profile.h"
 
-#include <cstdlib>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 

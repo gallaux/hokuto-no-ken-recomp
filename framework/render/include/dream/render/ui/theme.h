@@ -13,22 +13,27 @@ struct ImVec2;
 
 namespace dream::render::ui {
 
-enum class MenuHeading { Main, Game, Controls, Display, Sound, States };
-constexpr std::size_t kMenuHeadings = 6;
+enum class MenuHeading { Main, Game, Controls, Display, Sound, Extra, States };
+constexpr std::size_t kMenuHeadings = 7;
 
 struct MenuPicture {
     int w = 0, h = 0;
     std::vector<std::uint32_t> pixels;  // bytes R, G, B, A
     bool empty() const { return pixels.empty(); }
 };
+// Signs for the buttons of a controller, as letters of the small font: by kind (Xbox, PlayStation,
+// Switch) the left, top, bottom and right button, right shoulder and trigger, left shoulder and
+// trigger. Then the directional pad and the sticks with each direction: up, down, left, right.
+constexpr char16_t kButtonSigns = 0xe000, kPadSigns = 0xe018, kStickSigns = 0xe01c;
+
 struct MenuLetter {
-    char code = 0;
+    char16_t code = 0;
     MenuPicture picture;
     float advance = 0;
 };
 struct MenuTheme {
     std::vector<MenuLetter> rows, chosen;  // capitals: a line, and the one that is chosen
-    std::vector<MenuLetter> values;        // capitals, small
+    std::vector<MenuLetter> values;        // capitals, small, and the signs
     std::vector<MenuLetter> prose;         // both cases, for sentences
     MenuPicture bar;                       // behind the heading, from side to side
     std::array<MenuPicture, kMenuHeadings> headings;

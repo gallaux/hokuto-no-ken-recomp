@@ -15,12 +15,15 @@
 #include "dream/runtime/system.h"
 
 #include "boot/online.h"
+#include "game/menu/cheats.h"
+#include "game/menu/dev_menu.h"
 #include "game/menu/engine.h"
 #include "game/menu/history.h"
 #include "game/menu/key_config.h"
 #include "game/menu/options.h"
 #include "game/menu/pad_setup.h"
 #include "game/menu/pictures.h"
+#include "game/menu/pointer.h"
 #include "game/menu/session.h"
 #include "game/menu/survival.h"
 #include "game/menu/testing.h"
@@ -97,6 +100,7 @@ void hide_copyright(Memory& m) {
 // PS2 0x19d520: on for 20 frames, off for 20.
 void press_start(const Ctx& c, Memory& m) {
     draw_subtitle(c, m);
+    pointer_line(0, -107, 0, 747, 480, kStart);
     if (session.title_clock++ % 40 < 20)
         text(c, m, "PRESS START BUTTON", 210, 355, 31);
 }
@@ -110,6 +114,8 @@ void quit_prompt(const Ctx& c, Memory& m, std::uint32_t keys) {
     text(c, m, "YES", 266, y, depth, session.quit_no ? kGrey : kWhite);
     text(c, m, "/", 314, y, depth);
     text(c, m, "NO", 338, y, depth, session.quit_no ? kWhite : kGrey);
+    pointer_line(0, 250, y - 8, 320, y + 24);
+    pointer_line(1, 322, y - 8, 386, y + 24);
     if (keys & kDirections) {
         session.quit_no ^= 1;
         play(c, m, kMove);
@@ -127,10 +133,13 @@ void quit_prompt(const Ctx& c, Memory& m, std::uint32_t keys) {
 void draw_menu(const Ctx& c, Memory& m) {
     draw_subtitle(c, m);
     rectangle(c, m, 0, 0, 640, 480, 35, 0x80000000u);
-    for (int i = 0; i < static_cast<int>(kItems.size()); ++i)
+    for (int i = 0; i < static_cast<int>(kItems.size()); ++i) {
+        const float top = 256.0f + 24.0f * static_cast<float>(i);
+        pointer_line(i, 220, top, 420, top + 24);
         centred(c, m, kItems[i].label, 260.0f + 24.0f * static_cast<float>(i),
                 i == session.cursor ? 34.0f : 36.0f,
                 i == kOnline && !online_available() ? kGrey : kWhite);
+    }
 }
 
 // Back to "PRESS START BUTTON". The PS2 shows the title again from its beginning.
@@ -205,9 +214,7 @@ public:
                              : dream::MenuOption::choice(kEditionNames),
                  false,
                  {},
-                 dream::PatchPage::Game,
-                 false,
-                 true}) {}
+                 dream::PatchPage::Game}) {}
     ~EditionPatch() override { console_edition = dream::boot::coin_is_button = false; }
     bool configure(int value, const dream::boot::PatchOptions&) override {
         session = {};
@@ -244,28 +251,9 @@ public:
         if (!session.option_open)
             stop_extra_song();  // also after loading a state from another screen
         test_frame(sys.memory);
+        pointer_refresh();
         online_frame();
         use_layouts();
-    }
-};
-
-class KenohPatch final : public dream::boot::Patch {
-public:
-    KenohPatch()
-        : Patch({"playable_kenoh",
-                 "Playable Ken-Oh",
-                 "Press Start on Raoh at the character select. PS2 strength.",
-                 dream::MenuOption::toggle(true),
-                 false,
-                 {},
-                 dream::PatchPage::Game,
-                 false,
-                 false,
-                 "edition",
-                 1}) {}
-    ~KenohPatch() override { kenoh_enabled = false; }
-    bool configure(int value, const dream::boot::PatchOptions&) override {
-        return kenoh_enabled = value != 0;
     }
 };
 
@@ -279,8 +267,7 @@ public:
                  dream::MenuOption::toggle(true),
                  false,
                  {},
-                 dream::PatchPage::Game,
-                 false,
+                 dream::PatchPage::Extra,
                  false,
                  "edition",
                  1}) {}
@@ -296,7 +283,6 @@ Session session;
 bool skip_warning = true;
 bool console_edition = false;
 bool arcade_only = false;
-bool kenoh_enabled = false;
 
 bool native::title_wait(Ctx& c, Memory& m) {
     if (!console_edition || in_original)
@@ -334,6 +320,21 @@ bool native::title_wait(Ctx& c, Memory& m) {
         return true;
 
     apply_options(m);
+    settle_cheats(c, m);
+    if (session.dev_asked && !session.option_open) {
+        session.dev_asked = 0;
+        open_dev_menu();
+        session.reload_title = 0;
+        c.r[0] = kShowDemo;  // set_next_scene knows where to
+        return true;
+    }
+    if (session.new_language && !session.option_open && !session.online_page &&
+        !session.history.open) {
+        session.new_language = 0;
+        session.reload_title = 1;
+        c.r[0] = kShowDemo;
+        return true;
+    }
     if (session.online) {  // straight to the fighters, for both
         begin_mode(c, m, Mode::kVs2P, 0);
         return true;
@@ -378,6 +379,7 @@ bool native::title_wait(Ctx& c, Memory& m) {
         }
     }
     if (!session.menu_open) {
+        keys[0] |= pointed().keys & kStart;
         press_start(c, m);
         if ((keys[0] | keys[1]) & (kStart | kAttack)) {
             session.menu_open = 1;
@@ -385,8 +387,11 @@ bool native::title_wait(Ctx& c, Memory& m) {
         }
         return true;
     }
+    keys[0] |= follow_pointer(c, m, session.quit_prompt ? session.quit_no : session.cursor);
     if (session.quit_prompt) {
         quit_prompt(c, m, keys[0] | keys[1]);
+        if (!session.quit_prompt)
+            forget_pointer();
         return true;
     }
     if ((keys[0] | keys[1]) & kSecond && !test_plain_start) {
@@ -409,6 +414,8 @@ bool native::title_wait(Ctx& c, Memory& m) {
         }
     }
     draw_menu(c, m);
+    if (session.quit_prompt)
+        forget_pointer();
     return true;
 }
 
@@ -476,9 +483,6 @@ std::unique_ptr<dream::boot::Patch> make_edition_patch() {
 
 std::unique_ptr<dream::boot::Patch> make_warning_patch() {
     return std::make_unique<WarningPatch>();
-}
-std::unique_ptr<dream::boot::Patch> make_kenoh_patch() {
-    return std::make_unique<KenohPatch>();
 }
 
 }  // namespace hnk

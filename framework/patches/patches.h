@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -51,12 +52,17 @@ enum DisplaySetting : unsigned {
     kScreenSetting,  // 0 window, 1 borderless full screen, 2 full screen
     kWideSetting,    // 0 or 1
     kSpeedSetting,   // percent
+    kStretchSetting,
+    // Patches, by their place in GameProfile::shown_patches: what is chosen for the next start.
+    kPatchSetting,
+    kPatchSetting1,
     kDisplaySettings
 };
 inline std::array<std::atomic<int>, kDisplaySettings> display_now{};  // as they are
 inline std::array<std::atomic<int>, kDisplaySettings>
     display_step{};                             // set by the game: steps to turn
 constexpr int kToWindow = 100;                  // as a step of kScreenSetting
+constexpr int kToFullSpeed = 100;               // as a step of kSpeedSetting
 inline std::atomic<bool> display_reset{false};  // set by the game: back to defaults
 
 // A game with its own KEY CONFIG screen says what each attack button does, on a gamepad and on the
@@ -72,7 +78,31 @@ inline std::atomic<unsigned> want_keyboard{
     0};  // bit per player: the keyboard even with a gamepad there
 enum class PadKind { kKeyboard, kXbox, kPlayStation, kSwitch, kNumbered };
 inline std::array<std::atomic<PadKind>, 2> pad_kind{};  // what each player has now
-inline std::atomic<unsigned> pad_buttons{0};     // the eight buttons held, player 2 from bit 8
+inline std::atomic<unsigned> pad_buttons{0};  // the eight buttons held, player 2 from bit 8
+// What the program's own menu changes of those: a line, and the button or key it gets. Line -1 is
+// everything as at first. They wait for the next picture of the game, which keeps and saves them.
+struct ButtonChange {
+    int player = 0, line = 0, button = 0;
+    bool pad = false;
+};
+struct ButtonChanges {
+    std::mutex mutex;
+    std::vector<ButtonChange> asked;
+    bool waiting() {
+        std::lock_guard lock(mutex);
+        return !asked.empty();
+    }
+};
+inline ButtonChanges button_changes;
+// Start and Select of each player: the key of the keyboard as a scancode, what the controller calls
+// its button, and, set by the game, a key to use from now on.
+inline std::array<std::array<std::atomic<int>, 2>, 2> start_keys{}, start_asked{};
+inline std::array<std::array<std::atomic<std::uint64_t>, 2>, 2> start_names{};
+// The mouse: its place in the game's picture of 640x480, two floats in one, and how often it moved,
+// clicked, and clicked with its right button.
+inline std::atomic<std::uint64_t> pointer_at{0};
+inline std::atomic<unsigned> pointer_moves{0}, pointer_clicks{0}, pointer_backs{0};
+inline std::atomic<int> pointer_wheel{0};        // steps turned, up counting up
 inline std::atomic<std::uint32_t> typed_key{0};  // last free key pressed; a counter from bit 16
 inline std::atomic<unsigned> extra_buttons{0};   // three extra switches held, player 2 from bit 3
 

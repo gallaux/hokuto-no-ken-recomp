@@ -9,7 +9,7 @@ on the disc, SLPM-66660.
 | | Used | Why |
 |---|---|---|
 | Rules, controls, computer players | **Arcade** | It is the program that runs. The ladders and strength tables are the same on both |
-| Balance | **Arcade**; the PS2's in OPTION > EXTRA | [Below](#gameplay) |
+| Balance | **Arcade**; the PS2's in GAME OPTION | [Below](#gameplay) |
 | Fighters' pictures | **Arcade** | The same on both |
 | Stage backgrounds, effects, portraits, colours | **PS2** | Same size, without the arcade's compression smear, and truer colours. 3,649 of 3,669 tiles have a PS2 version. Three of Rei's after-images are another pose there and stay the arcade's |
 | Music | **PS2** | 48 kHz stereo, the arcade has it in mono. 19 shared tracks |
@@ -45,37 +45,42 @@ on both and stays.
 | | PS2 | Here |
 |---|---|---|
 | QUIT | back to the SEGA logo | asks, then closes the program |
-| DEV MENU in EXTRA | | the arcade developers' own menu, which neither game can reach |
+| DEV MENU in the Tab menu's EXTRA | | the arcade developers' own menu, which neither game can reach |
 | PLAY VOICE in SOUND SETTINGS | the ten fighters | also the announcer and the sound effects |
 | Fight area in widescreen | as wide as the 4:3 picture: fighters can be 640 apart, 744 when the view is zoomed out | as wide as the 16:9 picture: 853, or 992. In 4:3 as on the PS2. Five of the computer Jagi's rules for far away end at 640 and are extended |
 | English words under the logo | left of its middle | under its middle. The Japanese ones are where the PS2 has them |
 | START at the character select | nothing, or Ken-Oh on Raoh | also goes back to the menu, while nobody is on Raoh |
 | Character select in widescreen | | the black bar, the red stripes and the rail go on to both edges. The two players' boxes, open at the side of the old picture, are closed there with their own slanted end. Raoh, and Shin and Juda when a player is alone, stand further out, to reach the edge |
 | Rain at the heliport in widescreen | | falls over the whole width |
-| Brick walls of the introductions, steel plates of the History album in widescreen | | go on to both edges |
+| Brick walls of the introductions in widescreen | | go on to both edges |
+| OPTION and VS ONLINE in widescreen | | beside them the ruined city of the PS2's backdrops, in the brown of OPTION's own sky |
+| History album, rankings and the result of SURVIVAL in widescreen | | black at both sides |
+| Texts of the History album | start at the left of their block | in its middle. The long English ones are wrapped to fit |
 | Sand behind the introductions in widescreen | | goes on at both sides, bent so that it does not look like a mirror |
 | Continue screen in widescreen | | only its stars go on at the sides, not its planet, and its rubble reaches the corners |
 | Skies of the title and of the game over, in widescreen | | go on with another part of themselves |
 | Picture behind a winner in widescreen | | goes on at both sides, also beside the winner's panel |
 | HERE COMES NEW RIVAL and the wipe before it, in widescreen | | reach both edges |
+| The winner's name and the black bar above it, in widescreen | | the name comes from the edge of the wide picture, the bar reaches it from the start |
 | PLAYER 1, PLAYER 2 and the sentences of the introductions in widescreen | | wait outside the wide picture before they slide in |
 | "Decide the destiny" in widescreen | | its curtains close from the edges of the wide picture |
 | Supers in widescreen | | the lightning behind them goes on to both edges, and the large portraits of Toki, Rei and Souther, cut off where the 4:3 picture ends, stand at the edge |
 | DISPLAY in Training | OFF, INPUT, DAMAGE, BOTH | also HITBOXES and ALL |
 | VS ONLINE | | a ninth line in the main menu, which ends lower |
 | Copyright line behind the main menu | there | away while the menu is open, on the title as ever |
-| Switching between Console and Arcade | | asks, then restarts. A save state only loads in its own edition |
+| Switching between Console and Arcade | | at the next start. A save state only loads in its own edition |
 | Over the life bars in VS ONLINE | | the players' names in place of CHALLENGER, and before the wins: `JOE 1WIN` |
 | Pause in VS ONLINE | | without KEY CONFIG: change buttons before the match |
-| SAVE/LOAD, memory card check | yes | saves by itself. EXTRA takes the line |
-| DISPLAY SETTINGS | anti-alias, position: for televisions of the time | language, filter, screen mode, widescreen, clear text |
-| KEY CONFIG | PS2 buttons, and ANALOG for the stick | the buttons or keys of what you play with, TYPE, and SET UP. The stick always works |
-| SOUND SETTINGS | | one line more, for the two songs with a PS2 mix |
+| SAVE/LOAD, memory card check | yes | saves by itself |
+| DISPLAY SETTINGS | anti-alias, position: for televisions of the time | language, filter, screen mode, widescreen, stretch, artwork, clear text |
+| KEY CONFIG | PS2 buttons, and ANALOG for the stick | the buttons or keys of what you play with, TYPE, START, SELECT and SET UP. Either player can change both halves. The stick always works. The lines stand closer, 1P and 2P two pixels higher |
+| GAME OPTION | | two lines more: balance, game speed |
+| SOUND SETTINGS | song and fighter names small, in the language of the game | two lines more: music, and the mix of two songs. The names in the lettering of the other values, in English |
+| Mouse | | points, clicks and goes back in every menu. Its wheel scrolls the album and the command lists |
 | Confirm and cancel in menus | ○ and × | bottom and right button |
 | Cancel in OPTION | goes to EXIT | the same, and leaves when pressed again |
 | VS 2P with one controller | grey | always open |
 | Pause in VS | | a line back to the character select |
-| Copyright line of the title | behind the menu | moves down while the menu is open |
 | Volumes | | the PS2's starting values stand for the arcade's own mix |
 
 The pages of OPTION were rebuilt from what the PS2's own code draws, and compared with it: no pixel differs, apart from our own lines and the flame.

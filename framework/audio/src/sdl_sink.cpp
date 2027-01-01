@@ -1,4 +1,6 @@
 // See sink.h.
+#include <cstdlib>
+
 #include "dream/audio/sink.h"
 
 #include <SDL3/SDL.h>
@@ -29,6 +31,9 @@ bool Sink::open(unsigned rate) {
         close();
         return false;
     }
+    // A hidden run, for tests, keeps the pace of the sound and plays none of it aloud.
+    if (std::getenv("DREAM_HIDDEN"))
+        SDL_SetAudioStreamGain(stream_, 0);
     // A device opened this way starts paused, so that an application can queue something before
     // the first sample is due.
     if (!SDL_ResumeAudioStreamDevice(stream_)) {

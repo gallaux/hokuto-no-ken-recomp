@@ -58,10 +58,10 @@ void ImGuiOverlay::draw_arcade_settings_page(Actions& actions, float scale) {
         item.pending = change;
         actions.arcade_setting = change;
     }
-    ImGui::Separator();
+    draw_rule(scale);
     if (nav().row("##arcade_back", tr("ui.back"), row_scale))
         page_ = parent_page(page_);
-    ImGui::Separator();
+    draw_rule(scale);
     const auto& selected = arcade_settings_[arcade_selection_];
     const char* status = selected.pending           ? "arcade.saving"
                          : selected.state.failed    ? "arcade.save_failed"

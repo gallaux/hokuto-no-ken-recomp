@@ -4,14 +4,18 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "boot/online.h"
 #include "game/menu/options.h"
 #include "game/menu/pictures.h"
+#include "game/menu/pointer.h"
 #include "game/menu/session.h"
+#include "game/menu/testing.h"
 
 namespace hnk {
 
@@ -33,7 +37,8 @@ constexpr std::string_view kNameLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-
 
 std::string typed;  // on the way to being a code; no part of the game
 
-void line(const Ctx& c, Memory& m, int picture, float y, bool on) {
+void line(const Ctx& c, Memory& m, int picture, float y, bool on, int number) {
+    pointer_line(number, 46, y - 6, 420, y + 32);
     draw_picture(c, m, picture_key(kOptionArt, picture, on ? 9 : 10), 56, y, kText);
 }
 void middle(const Ctx& c, Memory& m, const std::string& s, float y, std::uint32_t colour = kWhite) {
@@ -120,8 +125,9 @@ void turn_page(int page) {
     online.take_typed();
 }
 
-int move(const Ctx& c, Memory& m, std::uint32_t keys, int count) {
+int move(const Ctx& c, Memory& m, std::uint32_t& keys, int count) {
     auto& row = session.online_row;
+    keys |= follow_pointer(c, m, row);
     row = std::min(row, count - 1);
     if (keys & (kUp | kDown)) {
         row = (row + (keys & kDown ? 1 : count - 1)) % count;
@@ -160,20 +166,21 @@ bool start_page(const Ctx& c, Memory& m, std::uint32_t keys, const dream::boot::
         }
         return true;
     }
-    line(c, m, kHostRow, 120, row == 0);
-    line(c, m, kCodeRow, 160, row == 1);
+    line(c, m, kHostRow, 120, row == 0, 0);
+    line(c, m, kCodeRow, 160, row == 1, 1);
     for (int i = 0; i < games; ++i) {
         const float y = 240.0f + 40.0f * static_cast<float>(i);
         const bool on = row == 3 + i;
+        pointer_line(3 + i, 56, y, 584, y + 28);
         rectangle(c, m, 56, y + 2, 584, y + 24, kText + 0.03f, on ? 0x90d00000u : 0x50600000u);
         const auto& who = v.games[static_cast<std::size_t>(i)].name;
         const auto name = who.empty() ? std::string("Join the game on this network")
                                       : "Join " + who + " on this network";
         draw_small(c, m, name.c_str(), 68, y + 5, kText, on ? kWhite : kQuiet);
     }
-    line(c, m, kNameRow, 200, row == 2);
+    line(c, m, kNameRow, 200, row == 2, 2);
     draw_small(c, m, online_name().c_str(), 180, 205, kText);
-    line(c, m, kExitRow, 240.0f + 40.0f * static_cast<float>(games), row == count - 1);
+    line(c, m, kExitRow, 240.0f + 40.0f * static_cast<float>(games), row == count - 1, count - 1);
     if (!v.notice.empty())
         middle(c, m, v.notice, 420);
     else if (games == 0)
@@ -186,7 +193,15 @@ void typing_page(const Ctx& c, Memory& m, std::uint32_t keys) {
     const bool naming = session.online_page == kName;
     const auto letters = naming ? kNameLetters : kLetters;
     const auto longest = naming ? kLongestName : kLongest;
-    for (const char ch : online.take_typed()) {
+    // Only an address, which has a point early on, is longer than a code. The dash of a code is not
+    // kept: the plate has a gap there.
+    const auto address = [&] { return typed.find('.') != typed.npos; };
+    const auto full = [&] { return !naming && !address() && typed.size() >= 2 * kGroup; };
+    auto written = online.take_typed();
+    static const char* script = std::getenv("HNK_TYPE");  // for tests: as if it was typed
+    if (script)
+        written = std::exchange(script, nullptr);
+    for (const char ch : written) {
         if (ch == '\x1b') {
             keys |= kSecond;
         } else if (ch == '\r') {
@@ -194,13 +209,18 @@ void typing_page(const Ctx& c, Memory& m, std::uint32_t keys) {
         } else if (ch == '\b') {
             if (!typed.empty())
                 typed.pop_back();
-        } else if (typed.size() < longest) {
+        } else if (typed.size() < longest && !full()) {
             const char up = ch >= 'a' && ch <= 'z' ? static_cast<char>(ch - 32) : ch;
-            if ((up >= 'A' && up <= 'Z') || (up >= '0' && up <= '9') || up == '-' ||
-                (naming ? up == ' ' : up == '.' || up == ':'))
+            const bool of_address = (up >= '0' && up <= '9') || up == '.' || up == ':';
+            if (naming || !address() ? letters.find(up) != letters.npos || (!naming && of_address)
+                                     : of_address)
                 typed += up;
         }
     }
+    if (test_trace && !written.empty())
+        std::fprintf(stderr, "typed: %s\n", typed.c_str());
+    keys |= pointed().keys;  // what is typed is taken with a click on it
+    pointer_line(0, 60, 160, 580, 270, kStart);
     // With a controller: up and down turn the last letter, right goes on, left takes it back.
     if (keys & (kUp | kDown)) {
         if (typed.empty())
@@ -208,7 +228,7 @@ void typing_page(const Ctx& c, Memory& m, std::uint32_t keys) {
         else if (const auto at = letters.find(typed.back()); at != letters.npos)
             typed.back() = letters[(at + (keys & kDown ? 1 : letters.size() - 1)) % letters.size()];
         play(c, m, kMove);
-    } else if (keys & kRight && !typed.empty() && typed.size() < longest) {
+    } else if (keys & kRight && !typed.empty() && typed.size() < longest && !full()) {
         typed += letters.front();
         play(c, m, kMove);
     } else if (keys & kLeft && !typed.empty()) {
@@ -237,9 +257,8 @@ void typing_page(const Ctx& c, Memory& m, std::uint32_t keys) {
     middle(c, m, naming ? "Type your name" : "Type the code of the player who hosts", 140);
     if (naming && typed.empty())
         middle(c, m, online_name(), 208, kQuiet);
-    if (!naming && typed.find_first_not_of("ABCDEFGHIKLMNOPRSTUVWXY- ") == typed.npos) {
-        const auto given = typed.size() - static_cast<std::size_t>(std::ranges::count(typed, '-'));
-        code_plate(c, m, typed, given > 2 * kGroup ? 3 * kGroup : 2 * kGroup, 182, true);
+    if (!naming && typed.find_first_of("0123456789.:") == typed.npos) {
+        code_plate(c, m, typed, 2 * kGroup, 182, true);
     } else {
         const float scale = typed.size() > 15 ? 1.5f : 2.0f, width = slanted_width(typed, scale);
         slanted(c, m, typed, 182, scale);
@@ -312,7 +331,8 @@ void room_page(const Ctx& c, Memory& m, std::uint32_t keys, const dream::boot::O
     if (host)
         middle(c, m, "Both play by your game options", 420, kQuiet);
     for (std::size_t i = 0; i < rows.size(); ++i)
-        line(c, m, rows[i], 316.0f + 40.0f * static_cast<float>(i), static_cast<int>(i) == row);
+        line(c, m, rows[i], 316.0f + 40.0f * static_cast<float>(i), static_cast<int>(i) == row,
+             static_cast<int>(i));
 }
 
 // HNK_ONLINE="state host code ping": the host program's answers, for pictures without a network.

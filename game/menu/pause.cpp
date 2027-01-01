@@ -7,12 +7,14 @@
 #include <array>
 #include <cstdio>
 
+#include "game/menu/cheats.h"
 #include "game/menu/dev_menu.h"
 #include "game/menu/engine.h"
 #include "game/menu/history.h"
 #include "game/menu/key_config.h"
 #include "game/menu/options.h"
 #include "game/menu/pictures.h"
+#include "game/menu/pointer.h"
 #include "game/menu/session.h"
 #include "game/menu/survival.h"
 #include "game/menu/testing.h"
@@ -179,7 +181,7 @@ void open_moves() {
     session.pause.scroll = session.pause.frames = 0;
 }
 
-void move_list(const Ctx& c, Memory& m, std::uint32_t keys) {
+void move_list(const Ctx& c, Memory& m, std::uint32_t keys, int wheel = 0) {
     auto& menu = session.pause;
     if (keys & kBackKey) {
         menu.moves = 0;
@@ -193,7 +195,11 @@ void move_list(const Ctx& c, Memory& m, std::uint32_t keys) {
     }
     const auto who = shown_fighter(m, menu.side);
     const int last = who.moves() - kVisibleMoves;
-    const int next = std::clamp(menu.scroll + (keys & kDown ? 1 : keys & kUp ? -1 : 0), 0, last);
+    const int next = std::clamp(menu.scroll - wheel +
+                                    (keys & kDown ? 1
+                                     : keys & kUp ? -1
+                                                  : 0),
+                                0, last);
     if (next != menu.scroll)
         play(c, m, kMove);
     menu.scroll = next;
@@ -203,6 +209,9 @@ void move_list(const Ctx& c, Memory& m, std::uint32_t keys) {
                  50.0f - 2.0f * static_cast<float>(menu.side), 74, kFar);
     draw_picture(c, m, picture_key(kPauseArt, who.kenoh ? 57 : 47 + who.id), 100, 74, kFar);
 
+    pointer_line(0, 40, 64, 420, 98, kRight);  // the name: the other fighter's
+    pointer_line(1, 560, 56, 640, 110, kUp);
+    pointer_line(2, 560, 380, 640, 434, kDown);
     // The arrows drift outwards and back, half a second each way.
     menu.frames = (menu.frames + 1) % 50;
     const float drift =
@@ -296,6 +305,9 @@ void draw_menu(const Ctx& c, Memory& m) {
     for (int i = 0; i < p.count; ++i) {
         const float y = p.y + 32.0f * static_cast<float>(i);
         const auto colour = applies(i) ? kWhite : kDimmed;
+        if (applies(i))
+            pointer_line(i, p.x - 12, y - 4, setting_at(i) ? 600.0f : 480.0f, y + 28,
+                         setting_at(i) ? kRight : kAttack);
         const bool chosen = i == menu.cursor;
         // Only the chosen line keeps its full colour. On the PS2 the others are behind the sheet.
         draw_picture(c, m, picture_key(kPauseArt, p.labels[static_cast<std::size_t>(i)]), p.x, y,
@@ -320,9 +332,12 @@ void pause_menu(const Ctx& c, Memory& m, std::uint32_t keys, int by) {
         return;
     }
     if (menu.moves) {
-        move_list(c, m, keys);
+        const auto mouse = pointed();
+        move_list(c, m, keys | mouse.keys, mouse.wheel);
         return;
     }
+    if (!menu.hidden)
+        keys |= follow_pointer(c, m, menu.cursor);
     if (keys & kHideKey)
         menu.hidden ^= 1;
     if (menu.hidden)
@@ -415,6 +430,13 @@ bool native::fight_update(Ctx& c, Memory& m) {
         test_moves(c, m);
     if (!console_edition || !is_ram(game(m)))
         return false;
+    if (session.dev_asked && fighters_ready(m)) {  // the title opens it
+        if (!session.dev_leaving)
+            leave_fight(c, m, kTitle);
+        session.dev_leaving = 1;
+        return false;
+    }
+    session.dev_leaving = 0;
     if (session.dev_menu) {
         if (fighters_ready(m))
             dev_fight(c, m);
@@ -457,6 +479,8 @@ bool native::fight_update(Ctx& c, Memory& m) {
     }
     if (session.mode == Mode::kTraining)
         show_hitboxes(c, m);
+    else if (!session.pause.open)
+        cheat_frame(c, m);
     if (session.pause.open)
         pause_menu(c, m, keys, by);
     else if (session.mode == Mode::kTraining)

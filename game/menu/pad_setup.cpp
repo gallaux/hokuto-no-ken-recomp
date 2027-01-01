@@ -61,7 +61,7 @@ void draw(const Ctx& c, Memory& m, const View& v, float depth) {
     constexpr float right = 336;
     if (scene(m) == kTitle)
         draw_option_background(c, m);
-    rectangle(c, m, 0, 0, 640, 480, depth, 0xc0000000u);
+    rectangle(c, m, kSideLeft, 0, kSideRight, 480, depth, 0xc0000000u);
     draw_picture(c, m, picture_key(kKeyArt, 0), 0, 5, depth - 0.1f);
     draw_picture(c, m, picture_key(kKeyArt, 1, 1), 10, 15, depth - 0.2f);
     const auto line_y = [](std::size_t i) { return 100.0f + 22.0f * static_cast<float>(i); };

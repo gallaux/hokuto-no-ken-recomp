@@ -21,7 +21,7 @@ void draw_centered_text(const char* text, ImVec4 color) {
 void draw_sentence(const char* text, ImVec4 color, float scale) {
     const float avail = ImGui::GetContentRegionAvail().x;
     const auto face = MenuSkin::Face::Prose;
-    constexpr float kSize = 0.6f;
+    constexpr float kSize = 0.66f;
     const auto wide = [&](const std::string& s) {
         return menu_skin ? menu_skin.width(s.c_str(), face, kSize * scale)
                          : ImGui::CalcTextSize(s.c_str()).x;
@@ -54,6 +54,16 @@ void draw_sentence(const char* text, ImVec4 color, float scale) {
     }
     if (!line.empty())
         put(line);
+}
+
+void draw_rule(float scale, float room) {
+    // The space between items comes on top of each.
+    const ImVec2 gap(1, menu_skin ? room * scale - ImGui::GetStyle().ItemSpacing.y : 0);
+    if (menu_skin)
+        ImGui::Dummy(gap);
+    ImGui::Separator();
+    if (menu_skin)
+        ImGui::Dummy(gap);
 }
 
 void draw_title(const char* text, float scale, bool part) {

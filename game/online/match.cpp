@@ -69,8 +69,7 @@ bool online_leaving() {
 #ifdef DREAM_NETPLAY
 dream::netplay::Adapter online_adapter() {
     using namespace dream::netplay;
-    static constexpr std::array<std::string_view, 3> kPatches{"playable_kenoh", "ps2_art",
-                                                              "ps2_music"};
+    static constexpr std::array<std::string_view, 2> kPatches{"ps2_art", "ps2_music"};
     static const std::array<RoomRule, 1> kRules{
         RoomRule{"match", "match", dream::MenuOption::number(0, kOnlineRuleSets - 1, 1, 0)}};
     Adapter a;

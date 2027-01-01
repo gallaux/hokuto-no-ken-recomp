@@ -228,9 +228,20 @@ struct Room::Link {
             check(fd != net::kNone && net::take_alone(fd), "cannot open UDP port");
             return net::bind(fd, here);
         };
-        if (!bind_here()) {
+        const auto taken = [&] {
+            if (bind_here())
+                return false;
             check(await_guest && net::last_trouble() == net::Trouble::kTaken,
                   "cannot open UDP port");
+            return true;
+        };
+        bool none = taken();
+        for (unsigned next = 1; none && next < kNearbyPorts; ++next) {  // what a code can say
+            net::close(fd);
+            here.sin_port = htons(static_cast<unsigned short>(o.port + next));
+            none = taken();
+        }
+        if (none) {
             DREAM_LOG_INFO(Netplay, "Host port unavailable, requesting a free UDP port");
             net::close(fd);
             here.sin_port = 0;  // Ask the OS to allocate an available ephemeral port.

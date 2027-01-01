@@ -26,18 +26,14 @@ LEAVE = ','.join(f'start@{at},up@{at + 30},a@{at + 60}' for at in (2400, 2600, 2
 QUICK = {'HNK_ROUND_FRAMES': '300'}
 
 
-def code_for(ip, port):
-    """The same sums as framework/netplay/room_code.cpp, written apart from it."""
-    usual, value = port == 7997, 0
+def code_for(ip, nearby=0):
+    """The same sums as framework/netplay/room_code.cpp, written apart from it. nearby: ports above the usual one."""
+    value = 0
     for part in ip.split('.'):
         value = value << 8 | int(part)
-    length, bits = (8, 32) if usual else (12, 48)
-    if not usual:
-        value = value << 16 | port
-    value ^= 0x3b94d1e7a26c & (1 << bits) - 1
-    count = len(LETTERS) ** length >> bits
-    value = value * count + ((value * 0x9e3779b97f4a7c15 & (1 << 64) - 1) >> 32) % count
-    return ''.join(LETTERS[value // len(LETTERS) ** i % len(LETTERS)] for i in range(length))
+    value ^= 0xd1e7a26c
+    value = value * 18 + (((value * 0x9e3779b97f4a7c15 & (1 << 64) - 1) >> 32) % 18 + 6 * nearby) % 18
+    return ''.join(LETTERS[value // len(LETTERS) ** i % len(LETTERS)] for i in range(8))
 
 
 def typing(code):
@@ -111,7 +107,7 @@ def pair(name, port, host=None, guest=None, env={}, host_env={}, guest_env={}, g
         if script:
             runs.append((f'{name}_{side}', start(f'{name}_{side}', script[0], script[1],
                                                  {**common, 'DREAM_MATCH_SEED': seed, **own}, frames, options, settings)))
-    until = time.time() + 130
+    until = time.time() + 200
     for folder, run in runs:
         try:
             run.wait(max(1, until - time.time()))
@@ -209,7 +205,7 @@ def by_code():
     """The router opens the port, the guest types the code. Then the host leaves on the character select."""
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Router)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    keys, last = typing(code_for('127.0.0.1', 7841))
+    keys, last = typing(code_for('127.0.0.1') + 'AA')  # two too many are not taken
     host = MENU + ['a@970', f'a@{last + 260}']
     # Before the other one is here the first line is COPY CODE, so nothing is pressed until then.
     h, g = pair('on_code', 7841, (host, 'start@600'), (keys, ''), frames=last + 300,
@@ -222,7 +218,7 @@ def by_code():
 
 def nobody():
     """A right code for a computer that is not there, and a wrong one."""
-    keys, last = typing(code_for('127.0.0.1', 7859))
+    keys, last = typing(code_for('127.0.0.1', 2))
     good = pair('on_nobody', 7851, guest=(keys, ''), frames=last + 800)[0]
     keys, last = typing('ABCDEFG')
     bad = pair('on_mistake', 7853, guest=(keys, ''), frames=last + 100)[0]

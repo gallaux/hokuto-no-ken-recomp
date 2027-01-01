@@ -240,8 +240,8 @@ void Window::update_setup() {
     std::vector<std::string> held;
     for (const auto& info : controllers_.devices()) {
         const auto inputs = controllers_.held(info.key);
-        if (std::ranges::any_of(
-                inputs, [](const Binding& b) { return b.source == BindSource::Button; }))
+        if (std::ranges::any_of(inputs,
+                                [](const Binding& b) { return b.source == BindSource::Button; }))
             held.push_back(info.key);
         else
             continue;
@@ -393,6 +393,20 @@ bool Window::poll(bool menu_open) {
             if (sc < SDL_SCANCODE_F1 || sc > SDL_SCANCODE_F12)
                 continue;
         }
+        if (!menu_open && focused_ &&
+            (ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+            const bool motion = ev.type == SDL_EVENT_MOUSE_MOTION;
+            int w = 0, h = 0;
+            if (SDL_GetWindowSize(window_, &w, &h) && w > 0 && h > 0) {
+                pointer_.x = (motion ? ev.motion.x : ev.button.x) / static_cast<float>(w);
+                pointer_.y = (motion ? ev.motion.y : ev.button.y) / static_cast<float>(h);
+            }
+            pointer_.moves += motion;
+            pointer_.clicks += !motion && ev.button.button == SDL_BUTTON_LEFT;
+            pointer_.backs += !motion && ev.button.button == SDL_BUTTON_RIGHT;
+        }
+        if (!menu_open && focused_ && ev.type == SDL_EVENT_MOUSE_WHEEL)
+            pointer_.wheel += ev.wheel.integer_y;
         if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
             shortcut_enter_.fill(false);
             menu_keys_.fill(false);
@@ -643,6 +657,10 @@ unsigned Window::own_keys(unsigned player) const noexcept {
 
 std::uint32_t Window::typed_key() const noexcept {
     return mapper_.typed_key();
+}
+
+int Window::key_code(const std::string& name) {
+    return static_cast<int>(SDL_GetScancodeFromName(name.c_str()));
 }
 
 std::string Window::key_name(int scancode) {

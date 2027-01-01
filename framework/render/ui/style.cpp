@@ -129,9 +129,13 @@ void ImGuiOverlay::load_theme() {
     const auto add_font = [&](const std::vector<MenuLetter>& letters, float size) {
         auto* font = base_font(size);
         for (const auto& l : letters) {
+            // A sign is taller than the letters it stands among.
+            const float top = l.code < kButtonSigns
+                                  ? -1.0f
+                                  : std::floor((size - static_cast<float>(l.picture.h)) / 2) - 1;
             const int at =
                 fonts.AddCustomRectFontGlyph(font, static_cast<ImWchar>(l.code), l.picture.w + 2,
-                                             l.picture.h + 2, l.advance, ImVec2(-1, -1));
+                                             l.picture.h + 2, l.advance, ImVec2(-1, top));
             placed.emplace_back(at, &l.picture);
         }
         return font;

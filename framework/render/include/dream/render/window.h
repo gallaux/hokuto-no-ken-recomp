@@ -118,11 +118,20 @@ public:
     unsigned own_keys(unsigned player) const noexcept;
     std::uint32_t typed_key() const noexcept;
     static std::string key_name(int scancode);
+    static int key_code(const std::string& name);  // of key_name, or 0
     bool pad_ready(unsigned player) const noexcept;
     unsigned pad_buttons(unsigned player) const noexcept;
 
     // While on, the keyboard writes and does nothing else: characters, "\b", "\r" and "\x1b".
     void set_typing(bool on) noexcept;
+    // The mouse over the picture while no menu of the program is open: a place from 0 to 1 in the
+    // window, and how often it moved, clicked, and clicked with its right button so far.
+    struct Pointer {
+        float x = -1, y = -1;
+        unsigned moves = 0, clicks = 0, backs = 0;
+        int wheel = 0;  // steps, away from the player counting up
+    };
+    const Pointer& pointer() const noexcept { return pointer_; }
     std::string take_typed() { return std::exchange(typed_text_, {}); }
 
     // Setting up a controller by pressing its buttons one after the other.
@@ -181,7 +190,7 @@ public:
 private:
     void apply_window_aspect();
     void toggle_fullscreen();
-    int full_kind_ = 1;  // what F11 turns on: 1 borderless, 2 full screen
+    int full_kind_ = 1;                     // what F11 turns on: 1 borderless, 2 full screen
     std::array<bool, 2> shortcut_enter_{};  // main Return and keypad Enter until release
     int capture_modifier_ = 0;  // Ctrl/Alt are bindable on release unless used in a chord.
 
@@ -241,6 +250,7 @@ private:
     std::string typed_text_;
 
     bool escape_quits_ = true;
+    Pointer pointer_;
     PresentMode wanted_present_ = PresentMode::Fifo;
     void (*event_cb_)(const void*, void*) = nullptr;
     void* event_cb_user_ = nullptr;

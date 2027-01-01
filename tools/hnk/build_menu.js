@@ -4,7 +4,8 @@
 // memory, which makes both languages available. A disc that is already patched works alone, in English.
 const fs = require('fs'), D = require('./codecs.js');
 const DATA = 1942589 * 2048, SIZE = 611346432;
-const PAUSE = 0x754d000, OPTION = 0x5e3e000, RESULT = 0x5d30800, TITLE = 0x5ca3800, KEYS = 0x7546800;
+const PAUSE = 0x754d000, OPTION = 0x5e3e000, RESULT = 0x5d30800, TITLE = 0x5ca3800, KEYS = 0x7546800,
+      CITY = 0x4c16800;
 // Ken, Raoh, Toki, Jagi, Shin, Rei, Juda, Souther, Mr. Heart, Mamiya
 const COMMANDS =
     [0x42b000, 0xad4000, 0x10e7800, 0x1681000, 0x1bf3000, 0x2107000, 0x25ee800, 0x2bb8000, 0x3237000, 0x3693800];
@@ -234,6 +235,7 @@ class Album {
 const [, , out, iso, english] = process.argv;
 const discs = english ? [{iso}, {iso, english}] : [{iso}];
 const textures = [], sprites = [];
+let city;
 const key = (set, pic, pal, language) => (set << 24 | language << 20 | pal << 8 | pic) >>> 0;
 class Atlas {
   constructor() {
@@ -293,20 +295,18 @@ function heading(from) {
   im.put(body.d, im.w, im.h, 0, 0);
   return im;
 }
-// The K of KEY CONFIG's lines, 20 high, drawn at the 24 of the Option pages.
+// The Option pages have no K of this size: the stem of an L with the right half of an X against it.
 function tallK(P, pal) {
-  const colours = palettes(P, KEYS), from = picture(P, KEYS, 4, pal === 40 ? silverOf(colours[2]) : colours[pal === 9 ? 2 : 3]),
-        im = new Image(24, 24);
-  for (let y = 0; y < 24; y++)
-    for (let x = 0; x < 21; x++) {
-      const u = (x + 0.5) * 16 / 21 + 1.5, v = (y + 0.5) * 20 / 24 - 0.5, sum = [0, 0, 0, 0];
-      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const X = Math.floor(u) + i, Y = Math.max(0, Math.min(19, Math.floor(v) + j)),
-              w = (i ? u % 1 : 1 - u % 1) * (j ? (v + 1) % 1 : 1 - (v + 1) % 1), q = (Y * from.w + X) * 4;
-        if (from.d[q + 3]) [0, 1, 2].forEach(k => sum[k] += w * from.d[q + k]), sum[3] += w;
-      }
-      if (sum[3] > 0.5) im.d.set([...[0, 1, 2].map(k => Math.round(sum[k] / sum[3])), 255], (y * 24 + x) * 4);
-    }
+  // Where the right arms of the X begin, row by row. Between them they meet the stem.
+  const ARMS = [36, 36, 36, 35, 34, 34, 33, 32, 31, 31, 31, 31, 31, 31, 31, 31, 31, 32, 33, 34, 35, 35, 36, 37];
+  const L = picture(P, OPTION, 15, pal), X = picture(P, OPTION, 19, pal), im = new Image(24, 24);
+  const put = (from, u, v, x, y) => from.d.copy(im.d, (y * im.w + x) * 4, (v * from.w + u) * 4, (v * from.w + u) * 4 + 4);
+  ARMS.forEach((first, y) => {
+    for (let x = 0; x < 7; x++) put(L, 90 + x, y < 23 ? Math.min(y, 16) : 23, x, y);
+    for (let u = first; u < 45; u++) put(X, u, y, u - 24, y);
+    if (y > 8 && y < 16) put(L, 95, y, 6, y);
+    if (y === 8 || y === 16) put(L, 90, y, 7, y);
+  });
   return im;
 }
 const silverOf = pal => pal.map(([r, g, b, a]) => {
@@ -344,7 +344,10 @@ function smallLetters(P, pal) {
     X: [4, U, 2, '.######.', 2, '..####..', 2, '.######.', 4, U],
     Z: [3, O, 2, '....####', 2, '...####.', 2, '.####...', 2, '####....', 3, O],
     '%': [4, '##...##', 2, '....##.', 2, '...##..', 2, '..##...', 4, '##...##'], '-': [6, '......', 3, '######', 5, '......'],
-    '/': [3, '....###', 4, '...###.', 4, '.###...', 3, '###....']
+    '/': [3, '....###', 4, '...###.', 4, '.###...', 3, '###....'],
+    '!': [9, '###', 2, '...', 3, '###'], '.': [11, '...', 3, '###'], "'": [5, '###', 9, '...'],
+    '(': [2, '..###', 2, '.###.', 6, '###..', 2, '.###.', 2, '..###'],
+    ')': [2, '###..', 2, '.###.', 6, '..###', 2, '.###.', 2, '###..']
   };
   const shade = [
     0x5a8c8c, 0x5f9494, 0x639c9c, 0x73a9a5, 0x84b9b5, 0x94c5c5, 0xa0d0cd, 0xb5ded6, 0xc5e6e6, 0xd8eeee, 0xe8f4f4, 0xf7fbfb,
@@ -460,7 +463,7 @@ for (const disc of discs) {
     const LETTERS = {
       A: [14, 23, 45], C: [17, 120, 141], D: [18, 1, 22], E: [18, 23, 43], F: [18, 44, 63], G: [14, 1, 22],
       I: [15, 24, 31], L: [15, 90, 110], M: [14, 46, 68], N: [16, 124, 145], O: [17, 34, 55], P: [16, 70, 91],
-      R: [92, 23, 44], S: [58, 1, 22], T: [15, 1, 22], W: [16, 1, 24], U: [18, 87, 108], Y: [91, 67, 88],
+      R: [92, 23, 44], S: [89, 1, 22], T: [15, 1, 22], W: [16, 1, 24], U: [18, 87, 108], Y: [91, 67, 88],
       B: [90, 1, 22], H: [41, 164, 185], K: ['K', 0, 21], V: [88, 1, 22], X: [19, 22, 45]
     };
     const spell = (word, pal) => {
@@ -469,10 +472,13 @@ for (const disc of discs) {
       let x = 1;
       for (const p of parts) {
         if (p) {
-          const from = p[0] === 'K' ? tallK(P, pal) : picture(P, OPTION, p[0], po[pal]);
+          const from = p[0] === 'K' ? tallK(P, po[pal]) : picture(P, OPTION, p[0], po[pal]);
           for (let y = 0; y < 24; y++)
-            for (let k = p[1]; k < p[2]; k++)
-              from.d.copy(im.d, (y * im.w + x + k - p[1]) * 4, (y * from.w + k) * 4, (y * from.w + k) * 4 + 4);
+            for (let k = p[1]; k < p[2]; k++) {
+              // The H stands a row low, its foot cut off: up, and the row missing made up in its legs.
+              const at = ((p[0] === 41 && y < 8 ? y + 1 : y) * from.w + k) * 4;
+              from.d.copy(im.d, (y * im.w + x + k - p[1]) * 4, at, at + 4);
+            }
         }
         x += wide(p);
       }
@@ -482,13 +488,14 @@ for (const disc of discs) {
      'BALANCE'].forEach((word, i) => {
       for (const pal of [9, 10, 40]) b.add(spell(word, pal), key(1, 203 + i, pal, 0));
     });
-    ['HOST A GAME', 'TYPE A CODE', 'START', 'COPY CODE', 'NAME', 'DEV MENU'].forEach((word, i) => {
+    ['HOST A GAME', 'TYPE A CODE', 'START', 'COPY CODE', 'NAME', 'DEV MENU', 'STRETCH', 'MUSIC', 'ARTWORK'].forEach((word, i) => {
       for (const pal of [9, 10, 40]) b.add(spell(word, pal), key(1, 216 + i, pal, 0));
     });
     smallLetters(P, po[11]).forEach(([ch, im]) => b.add(im, key(11, ch.charCodeAt(0), 0, 0)));
     for (let i = 20; i <= 37; i++) opt(i, 11);
     for (let i = 42; i <= 55; i++) opt(i, 11);
     for (let i = 113; i <= 122; i++) opt(i, 12);
+    city = picture(P, CITY, 2, []);
     for (const [i, pal] of [[0, 0], [2, 1]]) {
       const im = picture(P, OPTION, i, po[pal]);
       textures.push(im);
@@ -601,6 +608,33 @@ for (const disc of discs) {
     sprites.push([key(2, i, 0, language), textures.length - 1, 0, 0, im.w, im.h]);
   });
 }
+// What is beside the Option pages in 16:9: two strips of the PS2's ruined city, in the brown of the
+// sky that Option has behind it, and darker towards the ground. A fine line closes them.
+function besideOption(city, from, lines) {
+  const SKY = [93, 62.5, 39], TOP = 64, BOTTOM = 420, WIDE = 107, LINE = [0, 1.25, 0.4];
+  const im = new Image(WIDE, BOTTOM - TOP);
+  const bright = (x, y) => {
+    const q = (y * city.w + x) * 4;
+    return city.d[q + 3] ? 0.299 * city.d[q] + 0.587 * city.d[q + 1] + 0.114 * city.d[q + 2] : 7;
+  };
+  const sky = [];
+  for (let y = 73; y < 162; y++)
+    for (let x = 6; x < WIDE - 6; x++) sky.push(bright(from + x, y));
+  const usual = sky.sort((a, b) => a - b)[sky.length >> 1];
+  const fall = y => y < 191 ? 1 : y < 231 ? 1 - 0.18 * (y - 191) / 40 : 0.82 - 0.14 * (y - 231) / 189;
+  for (let y = TOP; y < BOTTOM; y++)
+    for (let x = 0; x < WIDE; x++) {
+      const line = lines === 'right' ? WIDE - 1 - x : x;
+      let v = bright(from + x, y) / usual;
+      v = v > 1 ? 1 + (v - 1) * 0.28 : v;
+      v = (line < LINE.length ? LINE[line] : v) * fall(y);
+      im.d.set(SKY.map(c => Math.min(255, Math.round(c * v))).concat(255), ((y - TOP) * WIDE + x) * 4);
+    }
+  return im;
+}
+const sides = new Atlas();
+sides.add(besideOption(city, 200, 'right'), key(1, 225, 0, 0));
+sides.add(besideOption(city, 420, 'left'), key(1, 226, 0, 0));
 // "HNKMENU2", counts, sprite records of 16 bytes, texture records of 8 bytes, then pixels. A texture
 // of 256 colours or fewer is stored as a palette and one byte a pixel, marked by the top bit of its height.
 function pack(t) {

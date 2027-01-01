@@ -331,7 +331,7 @@ std::unique_ptr<boot::Live> start_window(render::Window& host, const SessionProf
         candidate->imgui.set_crop(session.game.crop);
         candidate->imgui.set_match_mode(session.crop_enabled);
         candidate->imgui.set_game_menu(title, {});
-        candidate->imgui.set_audio_menu(session.game.audio_menu());
+        candidate->imgui.set_audio_menu(session.game.audio_menu(true));
         std::error_code ec;
         if (std::filesystem::is_regular_file(session.profile.settings_path, ec))
             candidate->imgui.set_config_path(session.profile.settings_path.string());

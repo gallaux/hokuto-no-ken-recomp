@@ -4,7 +4,7 @@
 
 No emulator: the arcade's own program is translated to C++ and built for your computer. On top of it comes what only the PlayStation 2 had: its
 modes, its menus, cleaner pictures and stereo music. Then what neither had: real widescreen, online matches, filters. In English or Japanese.
-**Windows, with Mac and Linux on the way.**
+**Windows. Mac and Linux downloads are there to try.**
 
 <p align="center"><img src="docs/images/fight.webp" alt="Kenshiro and Raoh, in widescreen" width="854"></p>
 
@@ -18,10 +18,11 @@ modes, its menus, cleaner pictures and stereo music. Then what neither had: real
 | 📀 **All PS2 modes** | VS CPU, VS 2P, Training, Survival, and History with its 80 pictures to earn |
 | 🎨 **The better of both** | PS2 pictures, colours and 48 kHz stereo music in place of the arcade's. [What comes from where, and why](docs/versions.md) |
 | 🖥️ **Widescreen** | Fights show real stage art at both sides, and the fight area is as wide as the picture |
-| 🌐 **VS ONLINE** | One hosts and gets a short code, the other types it. Rollback, no server, no account |
+| 🌐 **VS ONLINE** | One hosts and gets a code of eight letters, the other types it. Rollback, no server, no account |
 | 👑 **Ken-Oh** | The arcade's last boss, playable: [press Start on Raoh](docs/playing.md#ken-oh) |
 | 🎯 **Training** | Hitboxes on screen, a dummy you teach, command lists |
 | 🎮 **Controllers** | Found by themselves, and the menus show the buttons of the one you have |
+| 🧰 **A menu over the game** | Tab opens it at any time: every setting, save states, cheats. The mouse works in every menu |
 | 📺 **Filters** | RetroArch's picture tubes and scanlines, xBRZ, ScaleFX |
 | ⚖️ **Your rules** | The PS2's balance as an option, game speed from 25 % to 200 % |
 | 🔍 **Hidden content** | The developers' own menu and more, [found in the program and documented](docs/hidden-content.md) |
@@ -37,6 +38,8 @@ modes, its menus, cleaner pictures and stereo music. Then what neither had: real
 | ![History](docs/images/history.jpg) | ![Hitboxes](docs/images/hitboxes.jpg) |
 | **KEY CONFIG, with the buttons you have** | **DISPLAY SETTINGS** |
 | ![Key config](docs/images/key-config.jpg) | ![Display settings](docs/images/display.jpg) |
+| **OPTION, with the PS2's own ruins at its sides** | **The menu of the Tab key** |
+| ![Option](docs/images/option.jpg) | ![Tab menu](docs/images/tab-menu.jpg) |
 
 ### Play someone far away
 
@@ -64,12 +67,7 @@ With both, the best of everything is on from the start. You can begin with the c
 Nothing has to be installed. The download brings its own compiler and makes the game from your copy, in two or three minutes on a fast computer, the first
 time only.
 
-<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
-
-**With [RecompLauncher](https://recomplauncher.com)**: install the game, give it `fotns.zip` and your PS2 disc, Play. The settings are on its page there, and it backs up
-your records.
-
-**By itself**, from the [releases](https://github.com/gallaux/hokuto-no-ken-recomp/releases):
+**Download it** from the [releases](https://github.com/gallaux/hokuto-no-ken-recomp/releases):
 
 | Computer | File | Start |
 |---|---|---|
@@ -80,6 +78,8 @@ your records.
 Choose `fotns.zip` and the PS2's `.iso` together. To add the disc later, drop it on the program. The English translation of the PS2's menus is fetched from
 [its author's page](https://github.com/wakabayashy/Hokuto-No-Ken-PS2-English) while the game is made. Your PC may warn about a program it does not know: this one is not signed.
 
+The download is also made for [RecompLauncher](https://recomplauncher.com), which would keep the settings on its own page and back up your records. It is not listed there yet.
+
 For working on it: **[build it yourself](docs/building.md)**.
 
 ## Status
@@ -89,10 +89,10 @@ For working on it: **[build it yourself](docs/building.md)**.
 | Arcade, VS, Training, Survival, History, options | ✅ |
 | English and Japanese | ✅ |
 | Windows | ✅ |
-| Widescreen | 🚧 fights and most screens are done. Some menus still mirror their picture at the sides |
-| Mac (M1 and later, Intel), Linux | 🚧 GitHub builds it there with every change, and it passes the tests that need no game. Nobody has played it there yet |
+| Widescreen | ✅ fights and all screens. The rankings, the album and the staff roll are black at the sides |
+| Mac (M1 and later, Intel), Linux | 🚧 GitHub builds it there, and it passes the tests that need no game. Nobody has played it there yet, so tell us how it goes |
 | Online | 🚧 works between two copies on one computer, also over a line made bad on purpose. Not tried between two homes yet |
-| Easy setup, RecompLauncher | 🚧 works on Windows, not tried inside RecompLauncher yet. No release is out |
+| Setup from the download | 🚧 works on Windows. Not tried inside RecompLauncher |
 
 ## Guides
 

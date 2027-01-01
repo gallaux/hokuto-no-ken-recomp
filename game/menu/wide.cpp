@@ -19,9 +19,10 @@
 #endif
 
 #include "game/menu/engine.h"
+#include "game/menu/history.h"
+#include "game/menu/options.h"
 #include "game/menu/ranking.h"
 #include "game/menu/session.h"
-#include "game/menu/survival.h"
 #include "game/menu/testing.h"
 #include "game/menu/wide.h"
 #include "game/native/native.h"
@@ -180,9 +181,9 @@ using dream::render::Frame;
 using dream::render::Polygon;
 using dream::render::Vertex;
 
-constexpr float kSideLeft = -108, kSideRight = 748;  // of the wide picture, with a pixel to spare
-constexpr std::uint32_t kFilm = 13;                  // scenes
-constexpr std::uint32_t kRankingTable = 100;         // not a scene: rankings on show
+constexpr std::uint32_t kFilm = 13;           // scenes
+constexpr std::uint32_t kPlainScreen = 100;   // not a scene: one with black sides
+constexpr std::uint32_t kOptionScreen = 101;  // nor this: Option or VS ONLINE over the title
 constexpr float kLogoFree = 64;  // so much of the title's sky, at either side, has no logo
 constexpr float kNear = 3;       // still counts as the old picture's edge
 
@@ -370,6 +371,41 @@ void wait_outside(Frame& frame, std::span<const Polygon> pieces) {
                 for (auto& c : corners(frame, pieces[k])) c.x += by;
         }
         i = end;
+    }
+}
+
+// The plate with the winner's name waits beside the old picture, its left end at -213, and slides
+// to 403. Here it comes from beside the wide one, to the same place.
+void winner_name(Frame& frame, std::span<const Polygon> pieces, const Run& run) {
+    const float by = kSideLeft * std::clamp((403 - run.x0) / 616, 0.0f, 1.0f);
+    for (const auto& p : pieces)
+        for (auto& c : corners(frame, p)) c.x += by;
+}
+
+// The black bar at the top with "Fist of North Star" passes from right to left, and starts with its
+// end where the old picture does. Its first column goes on from there to the edge.
+void lead_bar(Frame& frame, std::span<const Polygon> pieces, const Run& run,
+              std::vector<Polygon>& out) {
+    if (run.x0 <= kSideLeft)
+        return;
+    for (const auto& p : pieces) {
+        const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                       frame.vertices.begin() + p.first + p.count);
+        Run one;
+        measure(one, from);
+        if (one.x0 > run.x0 + 0.5f)
+            continue;
+        const auto [low, high] = std::ranges::minmax(from, {}, &Vertex::u);
+        const bool turned = std::ranges::min(from, {}, &Vertex::x).u > (low.u + high.u) / 2;
+        const float texel = (high.u - low.u) / (one.x1 - one.x0);
+        auto end = p;
+        end.first = static_cast<std::uint32_t>(frame.vertices.size());
+        for (auto c : from) {
+            c.x = c.x > one.x0 + 0.5f ? one.x0 : kSideLeft;
+            c.u = turned ? high.u - texel / 2 : low.u + texel / 2;
+            frame.vertices.push_back(c);
+        }
+        out.push_back(end);
     }
 }
 
@@ -999,11 +1035,12 @@ private:
 
 std::uint32_t picture_scene(Memory& m) {
     const auto now = static_cast<std::uint32_t>(scene(m));
-    // Rankings show up on the option screen, after Survival and in the demo loop. The result of
-    // Survival uses the same scene as the last.
-    if (take_ranking_drawn() || (now == kRanking && !survival_result_open()))
-        return kRankingTable;
-    return now;
+    // As on the PS2, with black sides: the rankings, which show up in Option, after Survival and in
+    // the demo loop, the result of Survival, and the album of History.
+    const bool ranking = take_ranking_drawn(), album = take_album_drawn();
+    if (ranking || album || now == kRanking)
+        return kPlainScreen;
+    return take_option_drawn() ? kOptionScreen : now;
 }
 
 // The opening film is 640x356 between black bars, so it fills a 16:9 screen when enlarged. The coin
@@ -1024,10 +1061,14 @@ void widen(Frame& frame, std::uint32_t scene) {
         enlarge_film(frame);
         return;
     }
-    if (scene == kStaffRoll || scene == kRankingTable) {
+    if (scene == kStaffRoll || scene == kPlainScreen) {
         frame.black_sides = true;
         return;
     }
+    // Option has its own sides. Only the steel lines of its headings go on.
+    const bool option = scene == kOptionScreen;
+    if (option)
+        scene = kTitle;
     const bool fight = scene == kFight;
     still.next();
     const bool comb = fight && spread_comb(frame);
@@ -1056,6 +1097,10 @@ void widen(Frame& frame, std::uint32_t scene) {
             }
             if (scene == kWinner && run.textured && winner_backdrop(frame, pieces, out))
                 continue;
+            if (scene == kWinner && run.textured && run.count == 4 && std::abs(run.y0 - 126) < 1)
+                winner_name(frame, pieces, run);
+            if (scene == kWinner && run.textured && run.count > 10 && std::abs(run.y0 - 70) < 1)
+                lead_bar(frame, pieces, run, out);
             if (!run.textured) {
                 if (scene == kWinner && !run.upright) {
                     // The panel of the winner leans, and ends where it does.
@@ -1092,13 +1137,6 @@ void widen(Frame& frame, std::uint32_t scene) {
                 continue;
             }
             out.insert(out.end(), pieces.begin(), pieces.end());
-            // The History album: the steel plate at its right, and the label of the chosen row, go
-            // on.
-            const long steel = scene == kTitle && run.count == 1 ? std::lround(depth * 1e7f) : 0;
-            if (steel == 289855 && run.x1 > 630 && run.x1 < 641)
-                smear(frame, pieces[0], run.x1, out);
-            if ((steel == 299401 || steel == 294551) && std::abs(run.x0) < 1 && run.x1 > 470)
-                smear(frame, pieces[0], run.x0, out);
             // The white shape of a portrait that was just chosen. Raoh's stops short of the edge.
             if (scene == kSelect && layer > 66700 && layer < 66711 && run.count == 46)
                 select::raoh_flash(frame, pieces, out);
@@ -1175,7 +1213,7 @@ void widen(Frame& frame, std::uint32_t scene) {
                         more_stars(frame, pieces, left, out);
                     else if (ending)
                         graft(frame, pieces, {0, 640, left ? -640.0f : 640.0f}, out);
-                } else if (background && !bar) {
+                } else if (background && !bar && !(option && high > 150)) {
                     const auto before = out.size();
                     mirror(frame, list, run, edge, sky ? kLogoFree : 0, out);
                     if (sand && run.y0 > 190 && run.x0 > -1 && run.x1 < 641)
@@ -1183,7 +1221,7 @@ void widen(Frame& frame, std::uint32_t scene) {
                 } else if (bar && std::abs(edge - (left ? 0 : 640)) <= kNear)
                     for (const auto& p : pieces) smear(frame, p, edge, out);
             }
-            if (sky && background && run.x0 > -1 && run.x1 < 641)
+            if (sky && background && !option && run.x0 > -1 && run.x1 < 641)
                 for (const float by : {-640.0f, 640.0f}) graft(frame, pieces, {0, 640, by}, out);
         }
         list = std::move(out);

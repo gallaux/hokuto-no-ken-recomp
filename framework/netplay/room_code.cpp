@@ -9,24 +9,24 @@ namespace {
 // Letters only: nobody has to tell a 0 from an O. These are the ones a game can spell in the large
 // lettering of its menus.
 constexpr std::string_view kLetters = "ABCDEFGHIKLMNOPRSTUVWXY";
-constexpr int kShort = 8, kLong = 12, kGroup = 4, kAddressBits = 32, kPortBits = 16;
-constexpr std::uint64_t kMix = 0x3b94d1e7a26cu;  // so that neighbours do not look alike
+constexpr int kGroup = 4;
+constexpr std::uint32_t kMix = 0xd1e7a26cu;  // so that neighbours do not look alike
 
-constexpr std::uint64_t mask(int bits) {
-    return (std::uint64_t{1} << bits) - 1;
-}
-// So many letters can say more than the address. What is left over finds most typing mistakes.
-constexpr std::uint64_t checks(int length, int bits) {
+// Eight letters can say a little more than the address: 18 things. Three of them are right, one for
+// each port, as far from each other as can be. The others are typing mistakes.
+constexpr std::uint64_t kChecks = [] {
     std::uint64_t all = 1;
-    for (int i = 0; i < length; ++i) all *= kLetters.size();
-    return all >> bits;
-}
-std::uint64_t check_of(std::uint64_t value, std::uint64_t count) {
-    return (value * 0x9e3779b97f4a7c15u >> 32) % count;
+    for (int i = 0; i < kCodeLetters; ++i) all *= kLetters.size();
+    return all >> 32;
+}();
+constexpr std::uint64_t kApart = kChecks / kNearbyPorts;
+static_assert(kChecks == 18);
+std::uint64_t check_of(std::uint64_t value) {
+    return (value * 0x9e3779b97f4a7c15u >> 32) % kChecks;
 }
 
 bool parse_address(std::string_view text, Endpoint& out) {
-    unsigned a = 0, b = 0, c = 0, d = 0, port = kUsualPort;
+    unsigned a = 0, b = 0, c = 0, d = 0, port = default_port();
     char rest = 0;
     const std::string s(text);
     const int n = std::sscanf(s.c_str(), "%3u.%3u.%3u.%3u:%5u%c", &a, &b, &c, &d, &port, &rest);
@@ -72,16 +72,13 @@ std::string code_of(const Endpoint& where) {
     unsigned a = 0, b = 0, c = 0, d = 0;
     if (std::sscanf(where.ip.c_str(), "%3u.%3u.%3u.%3u", &a, &b, &c, &d) != 4)
         return {};
-    std::uint64_t value = std::uint64_t{a} << 24 | b << 16 | c << 8 | d;
-    const bool usual = where.port == kUsualPort;
-    const int length = usual ? kShort : kLong, bits = kAddressBits + (usual ? 0 : kPortBits);
-    if (!usual)
-        value = value << kPortBits | where.port;
-    value ^= kMix & mask(bits);
-    const auto count = checks(length, bits);
-    value = value * count + check_of(value, count);
+    const unsigned nearby = where.port - default_port();
+    if (nearby >= kNearbyPorts)
+        return {};
+    std::uint64_t value = (a << 24 | b << 16 | c << 8 | d) ^ kMix;
+    value = value * kChecks + (check_of(value) + nearby * kApart) % kChecks;
     std::string code;
-    for (int i = 0; i < length; ++i) {
+    for (int i = 0; i < kCodeLetters; ++i) {
         if (i && i % kGroup == 0)
             code += '-';
         code += kLetters[value % kLetters.size()];
@@ -100,23 +97,22 @@ std::optional<Endpoint> read_code(std::string_view text) {
         if (ch == '-' || ch == ' ')
             continue;
         const int digit = digit_of(ch);
-        if (digit < 0 || ++length > kLong)
+        if (digit < 0 || ++length > kCodeLetters)
             return {};
         value += place * static_cast<std::uint64_t>(digit);
         place *= kLetters.size();
     }
-    if (length != kShort && length != kLong)
+    if (length != kCodeLetters)
         return {};
-    const int bits = kAddressBits + (length == kLong ? kPortBits : 0);
-    const auto count = checks(length, bits), check = value % count;
-    value /= count;
-    if (value > mask(bits) || check != check_of(value, count))
+    const auto check = value % kChecks;
+    value /= kChecks;
+    if (value >> 32)
         return {};
-    value ^= kMix & mask(bits);
-    if (length == kLong) {
-        out.port = static_cast<unsigned>(value & 0xffff);
-        value >>= kPortBits;
-    }
+    const auto nearby = (check + kChecks - check_of(value)) % kChecks;
+    if (nearby % kApart)
+        return {};
+    out.port = default_port() + static_cast<unsigned>(nearby / kApart);
+    value ^= kMix;
     const auto part = [&](int shift) { return std::to_string(value >> shift & 255); };
     const auto plain =
         part(24) + '.' + part(16) + '.' + part(8) + '.' + part(0) + ':' + std::to_string(out.port);

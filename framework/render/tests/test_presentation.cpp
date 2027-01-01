@@ -224,3 +224,26 @@ TEST_CASE("draw plan: no sprite processing on scratch targets or untagged quads"
     CHECK(soft.viewport.height == 448);
     CHECK(soft.height == 480);
 }
+
+TEST_CASE("the mouse finds the same place of the picture in every window") {
+    const auto at = [](const dream::render::PresentationOptions& o, float x, float y, unsigned w,
+                       unsigned h, float to_x, float to_y) {
+        const auto [got_x, got_y] =
+            o.guest_place(x / static_cast<float>(w), y / static_cast<float>(h), w, h);
+        CHECK(got_x == doctest::Approx(to_x).epsilon(0.01));
+        CHECK(got_y == doctest::Approx(to_y).epsilon(0.01));
+    };
+    const dream::render::PresentationOptions plain{}, wide{.wide = true},
+        stretched{.stretch = true}, cut{.crop = {16, 16}};
+    at(plain, 320, 240, 640, 480, 320, 240);
+    at(plain, 640, 240, 1280, 960, 320, 120);
+    at(plain, 240, 540, 1920, 1080, 0.001f, 240);  // black bars at the sides
+    at(plain, 1680, 1080, 1920, 1080, 640, 480);
+    at(wide, 960, 540, 1920, 1080, 320, 240);
+    at(wide, 240, 0, 1920, 1080, 0.001f, 0);  // where the old picture begins
+    at(wide, 1920, 1080, 1920, 1080, 746.67f, 480);
+    at(wide, 960, 150, 1920, 1380, 320, 0.001f);  // black bars above and below
+    at(stretched, 1440, 540, 1920, 1080, 480, 240);
+    at(cut, 320, 0, 640, 448, 320, 16);
+    at(cut, 320, 448, 640, 448, 320, 464);
+}

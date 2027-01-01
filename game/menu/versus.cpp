@@ -114,15 +114,15 @@ bool select_screen(const Ctx& c, Memory& m) {
     for (int p = 0; p < 2; ++p) {
         const bool raoh =
             joined(m, p) && m.read32(state + 248 + 4 * static_cast<std::uint32_t>(p)) == kRaoh;
-        if (!raoh || !kenoh_enabled)
+        if (!raoh)
             session.kenoh[p] = 0;
-        start_taken |= raoh && kenoh_enabled && !chosen(p);
-        if (raoh && kenoh_enabled && !chosen(p) && (pressed(m, p) & kStart)) {
+        start_taken |= raoh && !chosen(p);
+        if (raoh && !chosen(p) && (pressed(m, p) & kStart)) {
             m.write32(pad(p) + kPadPressed, pressed(m, p) & ~kStart);
             session.kenoh[p] ^= 1;
             play(c, m, kMove);
         }
-        if (raoh && kenoh_enabled && !chosen(p))
+        if (raoh && !chosen(p))
             text(c, m, session.kenoh[p] ? "KENOH" : "START: KENOH", p ? 488.0f : 8.0f,
                  p ? 312.0f : 161.0f, 31, session.kenoh[p] ? 0xffff4040u : kGrey);
         else

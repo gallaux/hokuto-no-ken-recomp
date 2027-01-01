@@ -79,6 +79,9 @@ struct Session {
     std::int32_t join_second = 0;  // both sides play: the title joins one, the other follows
     std::array<std::int32_t, 2> kenoh{};
     std::int32_t option_open = 0, option_page = 0, option_row = 0;
+    std::int32_t new_language = 0, dev_asked = 0, dev_leaving = 0;  // in the menu of the Tab key
+    std::int32_t cheated = 0;                // some fight since the title had a cheat on
+    std::array<std::uint32_t, 60> scores{};  // the rankings before it
     std::int32_t dev_menu = 0, dev_page = 0, dev_held = 0, dev_clock = 0;
     std::int32_t option_track = 0, option_fighter = 0, option_line = 0, option_clock = 0;
     std::int32_t voice_bank = 0, voice_wait = 0,
@@ -90,7 +93,8 @@ struct Session {
     std::int32_t key_open = 0, key_frames = 0;  // KEY CONFIG
     std::array<std::int32_t, 2> key_line{};
     std::uint32_t key_typed = 0;
-    std::int32_t key_last = 0;  // the player who moved last
+    std::int32_t key_last = 0;                   // the side somebody moved on last
+    std::array<std::int32_t, 2> key_side{0, 1};  // whose half each player works on
     std::array<std::uint32_t, 2> key_held{}, menu_held{}, extra_held{};
     std::array<std::uint32_t, 2> raw_keys{};       // pressed this frame, before anyone changes them
     std::int32_t setup_shown = 0, setup_step = 0;  // the controller setup
@@ -116,7 +120,6 @@ struct Session {
 
 extern Session session;
 extern bool console_edition;
-extern bool kenoh_enabled;
 extern bool skip_warning;  // the warning of the Japanese arcade machine
 extern bool history_open_all;
 

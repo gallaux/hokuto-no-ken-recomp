@@ -19,7 +19,7 @@ using PatchSettings = std::map<std::string, std::variant<bool, std::int64_t>, st
 bool read_patch_settings(const std::filesystem::path& path, PatchSettings& settings,
                          std::string& error, bool require_patches_table = false);
 
-enum class PatchPage { Game, Display, Sound, Cheats };
+enum class PatchPage { Game, Display, Sound, Extra, Cheats };
 
 // The overlay stores these descriptors for one run. Their text is owned by the game profile.
 struct PatchMenuEntry {
@@ -30,18 +30,19 @@ struct PatchMenuEntry {
     bool live = false;
     std::span<const std::string_view> legacy_keys = {};
 
-    PatchPage page = PatchPage::Game;
+    PatchPage page = PatchPage::Extra;
     bool separator_before = false;
-    // Too much of a change to wait for some later start: asks to restart, and forgets it if
-    // refused.
-    bool ask_restart = false;
     // Shown only while another entry has this value: it does nothing otherwise.
     const char* needs_key = nullptr;
     int needs_value = 0;
+    // The game keeps it, and shows it in a menu of its own: what is chosen counts at once.
+    bool shared = false;
+    bool action = false;  // something to do and no setting. Its value is 1 while it can be done
+    bool above = false;   // over the lines the page has of its own
     std::optional<int> running = {};  // what this run uses, when a command line chose otherwise
 
     // Cheats have an immediate, persistent selection. Other live patches report guest state.
-    bool persistent() const { return !live || page == PatchPage::Cheats; }
+    bool persistent() const { return !shared && !action && (!live || page == PatchPage::Cheats); }
 
     // A missing key uses the declared default. A malformed value has no valid selection.
     std::optional<int> configured_value(const PatchSettings& settings) const;

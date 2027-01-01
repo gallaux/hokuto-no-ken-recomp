@@ -73,7 +73,8 @@ private:
 
     using HostClock = std::chrono::steady_clock;
     HostClock::duration paused_for{};
-    std::uint64_t paced_cycles = 0;  // the guest time up to here has been stretched to the chosen speed
+    std::uint64_t paced_cycles =
+        0;  // the guest time up to here has been stretched to the chosen speed
     int sound_speed = 100;
     HostClock::time_point first_measured{}, last_measured{};
     std::uint64_t first_cycles = 0, last_cycles = 0;

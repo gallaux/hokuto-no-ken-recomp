@@ -109,7 +109,7 @@ int after_survival_fight(Memory& m, int next) {
     for (int p = 0; p < 2; ++p) m.write32(player(p) + 4, kIdle);
     s.step = 1;
     s.clock = s.idle = 0;
-    s.place = s.score > 0 ? survival_place(s.score) : -1;
+    s.place = s.score > 0 && !session.cheated ? survival_place(s.score) : -1;
     s.naming = s.place >= 0;
     s.letter = 0;
     s.seconds = 30 * 60;

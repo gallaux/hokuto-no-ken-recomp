@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "game/menu/cheats.h"
 #include "game/menu/engine.h"
 #include "game/menu/key_config.h"
 #include "game/menu/session.h"
@@ -26,7 +27,6 @@ namespace {
 constexpr std::uint32_t kController =
     0x8c19bd78;  // per side: +8 source, +12 scripted buttons, +24 held
 constexpr std::uint32_t kStartComputer = 0x8c11905a, kComputer = 0x8c119044;
-constexpr std::uint32_t kFillBoost = 0x8c100fb8;
 constexpr std::uint32_t kBusy = 0x38;  // being hit, down or in the air
 // The arcade kept its developers' input recorder: 1200 frames, three seconds of warning first.
 constexpr std::uint32_t kRecord = 0x8c011a94, kReplay = 0x8c011ab8;  // (1 start, 0 stop)
@@ -34,7 +34,7 @@ constexpr std::uint32_t kRecordOn = 0x8c19d4b0, kReplayOn = 0x8c19d4b2, kWarning
 constexpr std::uint32_t kRecorded = 0x8c19d4b4, kReplayed = 0x8c19d4b6;
 enum Source : std::uint32_t { kFromPad = 0, kFromComputer = 1, kScripted = 2, kRecorder = 4 };
 enum Pose : int { kLying1 = 93, kLying2 = 94 };
-constexpr int kFullLife = 192, kFullBoost = 222;
+constexpr int kFullLife = 192;
 constexpr float kFullAura = 256.0f;
 
 enum Opponent { kPlayer, kCpu, kDummy };
@@ -48,8 +48,8 @@ void fill_gauges(const Ctx& c, Memory& m, bool infinite_only) {
     for (int p = 0; p < 2; ++p) {
         if (t.aura > (infinite_only ? 1 : 0))
             write_float(m, record(m, p) + 176, kFullAura);
-        if (t.boost > (infinite_only ? 1 : 0) && m.read16(record(m, p) + 226) != kFullBoost)
-            call(c, m, kFillBoost, static_cast<std::uint32_t>(p));
+        if (t.boost > (infinite_only ? 1 : 0))
+            fill_boost(c, m, p);
     }
 }
 

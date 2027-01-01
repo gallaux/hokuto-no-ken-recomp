@@ -38,13 +38,13 @@ void ImGuiOverlay::draw_audio_page(Actions& actions, float scale) {
     }
 
     if (has_patches(PatchPage::Sound)) {
-        ImGui::Separator();
+        draw_rule(scale);
         draw_patches(actions, scale, PatchPage::Sound);
     }
-    ImGui::Separator();
+    draw_rule(scale);
     if (nav().row("##back", tr("ui.back"), scale))
         page_ = Page::Main;
-    ImGui::Separator();
+    draw_rule(scale);
     if (has_patches(PatchPage::Sound))
         draw_patch_note(PatchPage::Sound, scale);
     else

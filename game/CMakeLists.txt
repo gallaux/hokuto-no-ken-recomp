@@ -7,7 +7,7 @@ aw_add_game(
   SOURCES
     ps2/mapped_file.cpp ps2/art.cpp ps2/music.cpp
     menu/home.cpp menu/options.cpp menu/pause.cpp menu/pictures.cpp menu/ranking.cpp
-    menu/versus.cpp menu/tab_theme.cpp menu/wide.cpp menu/training.cpp menu/survival.cpp
+    menu/versus.cpp menu/tab_theme.cpp menu/cheats.cpp menu/pointer.cpp menu/wide.cpp menu/training.cpp menu/survival.cpp
     menu/history.cpp menu/history_battle.cpp menu/unlocks.cpp menu/balance.cpp
     menu/testing.cpp menu/key_config.cpp menu/pad_setup.cpp menu/dev_menu.cpp
     online/match.cpp online/screen.cpp

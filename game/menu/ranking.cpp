@@ -125,6 +125,20 @@ void add_survival(int place, int fighter, const std::string& name, int score) {
     save();
 }
 
+ScoreTables score_tables(Memory& m) {
+    static_assert(kWins == kScores + 120);
+    ScoreTables tables{};
+    for (std::uint32_t i = 0; i < tables.size(); ++i) tables[i] = m.read32(kScores + 4 * i);
+    return tables;
+}
+
+void put_score_tables(const Ctx& c, Memory& m, const ScoreTables& tables) {
+    if (tables == score_tables(m))
+        return;
+    for (std::uint32_t i = 0; i < tables.size(); ++i) m.write32(kScores + 4 * i, tables[i]);
+    call(c, m, kSaveBackup);
+}
+
 void clear_rankings(const Ctx& c, Memory& m) {
     // The arcade's own first-start tables, and its own save.
     call(c, m, kResetScores, kScores);

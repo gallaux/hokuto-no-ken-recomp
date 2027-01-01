@@ -9,11 +9,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
+#include <ranges>
 #include <utility>
 #include <vector>
 
 #include "game/menu/options.h"
 #include "game/menu/pictures.h"
+#include "game/menu/pointer.h"
 #include "game/menu/session.h"
 #include "game/menu/testing.h"
 #include "game/native/native.h"
@@ -182,9 +185,127 @@ void write(const Ctx& c, Memory& m, const Picture* p, float x, float y, float d)
 
 void two_lines(const Ctx& c, Memory& m, int i, float x, float y, float d) {
     const auto *first = words(m, kAlbumRows, i), *second = words(m, kAlbumRows + 1, i);
-    const bool view = d == 900;
-    write(c, m, first, x, second ? y : y + (view ? 8.0f : 12.0f), d);
-    write(c, m, second, x + (view ? 0.0f : 8.0f), y + 16, d);
+    write(c, m, first, x, second ? y : y + 8, d);
+    write(c, m, second, x, y + 16, d);
+}
+
+bool album_drawn = false;
+
+// A text of the list in its block. The PS2 starts every line at the left, and the English ones are
+// often longer than the block. Here they are in its middle, wrapped anew where they do not fit.
+struct Word {
+    const Picture* line;
+    float x0, x1, space;  // the room before it
+};
+struct Wrapped {
+    std::vector<std::vector<Word>> lines;
+    float scale = 1;
+};
+constexpr float kBlockWide = 266, kLineHigh = 16;
+
+void split(const Picture* p, std::vector<Word>& out) {
+    if (!p)
+        return;
+    const auto pixels = picture_pixels(*p);
+    const auto inked = [&](int x) {
+        for (int y = 0; y < p->h; ++y)
+            if (pixels[static_cast<std::size_t>(y * p->w + x)] >> 24 > 40)
+                return true;
+        return false;
+    };
+    constexpr int kSpace = 5;  // letters stand closer
+    constexpr float kBetweenLines = 8;
+    int start = -1, end = -1;
+    for (int x = 0; x <= p->w; ++x) {
+        const bool ink = x < p->w && inked(x);
+        if (start >= 0 && (x == p->w || (ink && x - end >= kSpace))) {
+            const bool first = out.empty() || out.back().line != p;
+            out.push_back({p, static_cast<float>(start), static_cast<float>(end),
+                           first ? kBetweenLines : static_cast<float>(start) - out.back().x1});
+            start = -1;
+        }
+        if (ink) {
+            start = start < 0 ? x : start;
+            end = x + 1;
+        }
+    }
+}
+
+float width_of(const std::vector<Word>& line) {
+    float width = 0;
+    for (const auto& w : line) width += (&w == line.data() ? 0 : w.space) + w.x1 - w.x0;
+    return width;
+}
+
+std::vector<std::vector<Word>> broken(const std::vector<Word>& words, float wide) {
+    std::vector<std::vector<Word>> lines(1);
+    for (const auto& w : words) {
+        lines.back().push_back(w);
+        if (lines.back().size() > 1 && width_of(lines.back()) > wide) {
+            lines.back().pop_back();
+            lines.push_back({w});
+        }
+    }
+    return lines;
+}
+
+Wrapped wrap(Memory& m, int i, float room) {
+    std::vector<Word> all;
+    for (const int set : {int{kAlbumRows}, int{kAlbumRows} + 1}) split(words(m, set, i), all);
+    Wrapped out;
+    if (all.empty())
+        return out;
+    if (!english(m)) {  // Japanese has no spaces to break at, and its lines fit as they are
+        for (const auto& w : all) {
+            if (out.lines.empty() || out.lines.back().back().line != w.line)
+                out.lines.emplace_back();
+            out.lines.back().push_back(w);
+        }
+        return out;
+    }
+    for (;; out.scale -= 0.05f) {
+        float wide = kBlockWide / out.scale;
+        out.lines = broken(all, wide);
+        const auto most = [&] {
+            return std::ranges::max(out.lines | std::views::transform(width_of));
+        };
+        const auto count = out.lines.size();
+        if (out.scale > 0.5f &&
+            (most() > wide || static_cast<float>(count) * kLineHigh * out.scale > room))
+            continue;
+        // As narrow as it goes with as many lines: no word is left alone at the end.
+        for (;;) {
+            const auto narrower = broken(all, most() - 1);
+            if (narrower.size() != count ||
+                std::ranges::max(narrower | std::views::transform(width_of)) >= most())
+                return out;
+            out.lines = narrower;
+        }
+    }
+}
+
+// x and y are those of the text on the PS2. The block leans: further right, the lower.
+void block_text(const Ctx& c, Memory& m, int i, bool battle, float x, float y) {
+    static std::map<int, Wrapped> known;
+    const int key = 2 * i + english(m);
+    auto at = known.find(key);
+    if (at == known.end())
+        at = known.emplace(key, wrap(m, i, battle ? 40.0f : 52.0f)).first;
+    const auto& text = at->second;
+    const float high = kLineHigh * text.scale;
+    const auto middle = [&](float line_y) { return x + 141 + 0.377f * (line_y - y + 11); };
+    float top = y + (battle ? 23.0f : 17.0f) - high * static_cast<float>(text.lines.size()) / 2;
+    for (const auto& line : text.lines) {
+        float left = std::round(middle(top + high / 2) - width_of(line) * text.scale / 2);
+        for (const auto& w : line) {
+            left += &w == line.data() ? 0 : w.space * text.scale;
+            const float right = left + (w.x1 - w.x0) * text.scale;
+            draw_part(c, m, *w.line, {w.x0, 0, w.x1, static_cast<float>(w.line->h)},
+                      {left, top, right, top + high}, depth(5000), kWhite, text.scale < 1);
+            left = right;
+        }
+        top += high;
+    }
 }
 
 void draw_rows(const Ctx& c, Memory& m, int cursor) {
@@ -192,6 +313,8 @@ void draw_rows(const Ctx& c, Memory& m, int cursor) {
         const int i = ((cursor - 4 + s) % kRows + kRows) % kRows;
         const auto& r = row(i);
         const float x = 28 + 24.0f * static_cast<float>(s), y = 64.0f * static_cast<float>(s) - 32;
+        // A line goes to the middle when it is clicked. What is there opens.
+        pointer_line(s - 4, x - 8, y - 14, x + 310, y + 50, s == 4 ? kAttack : 0u);
         if (r.kind == kPicture && !has(r.number)) {
             put(c, m, i == cursor ? 162 : 161, x - 8, y - 14, 4000);
             continue;
@@ -199,12 +322,13 @@ void draw_rows(const Ctx& c, Memory& m, int cursor) {
         if (r.kind == kEnd || (r.kind == kCredits && !has_half()))
             continue;
         if (r.kind == kBattle)
-            put(c, m, 1, x + 8, y - 8, 4000);
-        two_lines(c, m, i, x, y, 5000);
+            put(c, m, 1, x + 80, y - 8, 4000);  // in the middle too: the PS2 has it at 8
+        block_text(c, m, i, r.kind == kBattle, x, y);
     }
 }
 
 void draw_page(const Ctx& c, Memory& m) {
+    album_drawn = true;
     auto& h = session.history;
     constexpr std::array<int, 15> kChapters{164, 165, 171, 172, 173, 174, 175, 176,
                                             177, 178, 166, 167, 168, 169, 170};
@@ -265,6 +389,7 @@ void draw_page(const Ctx& c, Memory& m) {
 
 // PS2 0x2a71f0.
 void draw_view(const Ctx& c, Memory& m) {
+    album_drawn = true;
     auto& h = session.history;
     const auto& r = row(h.cursor);
     const float s = h.zoom;
@@ -362,6 +487,10 @@ void move_chapter(int by) {
 
 bool history_open_all = false;
 
+bool take_album_drawn() {
+    return std::exchange(album_drawn, false);
+}
+
 bool history_screen(const Ctx& c, Memory& m, int by, std::uint32_t keys, std::uint32_t held) {
     auto& h = session.history;
     ++h.frames;
@@ -397,6 +526,10 @@ bool history_screen(const Ctx& c, Memory& m, int by, std::uint32_t keys, std::ui
         h = {};
         return false;
     }
+    const auto mouse = pointed();
+    if (mouse.clicked && h.step != kList)
+        keys |= kAttack;  // anywhere
+    keys |= mouse.keys;
     const auto& r = row(h.cursor);
     switch (h.step) {
         case kOpening:
@@ -452,6 +585,7 @@ bool history_screen(const Ctx& c, Memory& m, int by, std::uint32_t keys, std::ui
                 h.zoom = std::max(0.2f, h.zoom - 0.1f);
             else if (held & kFourth)
                 h.zoom = std::min(2.0f, h.zoom + 0.1f);
+            h.zoom = std::clamp(h.zoom + 0.1f * static_cast<float>(mouse.wheel), 0.2f, 2.0f);
             if (select_pressed)
                 h.bare ^= 1;
             draw_view(c, m);
@@ -469,7 +603,13 @@ bool history_screen(const Ctx& c, Memory& m, int by, std::uint32_t keys, std::ui
     // The list. Held directions keep going, a row every two frames.
     const auto going = held & (kUp | kDown);
     h.held = going ? h.held + 1 : 0;
-    if (keys & (kUp | kDown) || (h.held > 12 && h.held % 2 == 0 && going)) {
+    if (const int rows = mouse.clicked && mouse.line ? mouse.line : -mouse.wheel;
+        rows && !(keys & kSecond)) {
+        bool moved = false;
+        for (int i = 0; i < std::abs(rows); ++i) moved |= move(rows > 0 ? 1 : -1);
+        if (moved)
+            play(c, m, kMove);
+    } else if (keys & (kUp | kDown) || (h.held > 12 && h.held % 2 == 0 && going)) {
         const bool down = (keys | going) & kDown;
         if (move(down ? 1 : -1) && (keys & (kUp | kDown)))
             play(c, m, kMove);

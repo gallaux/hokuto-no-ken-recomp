@@ -18,6 +18,10 @@ struct MenuOption {
     const char* format = nullptr;
 
     static constexpr MenuOption toggle(bool initial) { return {Kind::Bool, 0, 1, 1, initial}; }
+    // With names of its own for off and on.
+    static constexpr MenuOption either(std::span<const char* const> names, bool initial) {
+        return {Kind::Bool, 0, 1, 1, initial, names};
+    }
     static constexpr MenuOption choice(std::span<const char* const> labels, int initial = 0) {
         return {Kind::Choice, 0, static_cast<int>(labels.size()) - 1, 1, initial, labels};
     }

@@ -31,6 +31,10 @@ void rank_text(const engine::Ctx& c, engine::Memory& m, const std::string& s, fl
 // Half of the high scores, win records or Survival scores, as the PS2 Option screen shows them.
 // Uses depths from `depth` down to `depth` - 0.6.
 void draw_ranking(const engine::Ctx& c, engine::Memory& m, int page, float depth);
+// The arcade's two tables as they are in memory. Put back, they are saved as well.
+using ScoreTables = std::array<std::uint32_t, 60>;
+ScoreTables score_tables(engine::Memory& m);
+void put_score_tables(const engine::Ctx& c, engine::Memory& m, const ScoreTables& tables);
 bool take_ranking_drawn();  // whether it was drawn since the last call
 
 }  // namespace hnk

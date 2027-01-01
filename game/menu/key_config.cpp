@@ -1,12 +1,14 @@
 // KEY CONFIG: a rebuild of the PS2's (SLPM_666.60 0x2b5e30 to 0x2b7a50), from Option and from
 // pause.
 //
-// Both players work on it at once, each on their own half. A button pressed on a line takes that
-// line, and changes places with the button that had it. The PS2 looks every button up in this table
-// before the fight sees it (0x28fdb0); here the host does (dream::boot::pad_roles).
+// Both players work on it at once, each on their own half, or on the other's: left and right go
+// there. A button pressed on a line takes that line, and changes places with the button that had
+// it. The PS2 looks every button up in this table before the fight sees it (0x28fdb0); here the
+// host does (dream::boot::pad_roles).
 //
 // Ours also takes keys, and shows the buttons of the device a player really has. TYPE stands where
-// the PS2 has ANALOG, which made the left stick give directions: here it always does.
+// the PS2 has ANALOG, which made the left stick give directions: here it always does. START and
+// SELECT are ours as well: on a controller they are what they are, on the keyboard they can change.
 #include "game/menu/key_config.h"
 
 #include <algorithm>
@@ -14,6 +16,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <ranges>
 #include <sstream>
 #include <type_traits>
 #include <utility>
@@ -23,8 +27,10 @@
 #include "dream/render/window.h"
 #endif
 
+#include "game/menu/options.h"
 #include "game/menu/pad_setup.h"
 #include "game/menu/pictures.h"
+#include "game/menu/pointer.h"
 #include "game/menu/session.h"
 #include "game/menu/testing.h"
 #include "game/online/match.h"
@@ -47,7 +53,7 @@ std::array<ButtonLayout, 2> layouts{kPlayer1, kPlayer2};
 
 namespace {
 
-enum Line { kTypeLine = 12, kSetup, kDefault, kExit, kLines };
+enum Line { kTypeLine = 12, kStartLine, kSelectLine, kSetup, kDefault, kExit, kLines };
 // TYPE is at the top of the screen: rows from there down, and the line each one is.
 constexpr int row_of(int line) {
     return line == kTypeLine ? 0 : line < kTypeLine ? line + 1 : line;
@@ -131,21 +137,20 @@ void assign_key(int p, int key, int line) {
     keys[static_cast<std::size_t>(line)] = static_cast<std::uint16_t>(key);
 }
 
-// A key somebody just pressed, for the player it is meant for.
+// A key somebody just pressed, for the half it is meant for.
 int key_for(int p) {
-    if (const int key = scripted(p).key)
-        return key;
+    for (int who = 0; who < 2; ++who)
+        if (const int key = scripted(who).key;
+            key && session.key_side[static_cast<std::size_t>(who)] == p)
+            return key;
     const auto typed = dream::boot::typed_key.load();
     if (typed == session.key_typed || shown(p) != PadKind::kKeyboard)
         return 0;
     const int key = static_cast<int>(typed & 0xffff);
     if (shown(1 - p) == PadKind::kKeyboard) {
-        // Two on one keyboard: their own keys, and new ones for whoever moved last.
+        // Two on one keyboard: their own keys, and new ones for the half somebody moved on last.
         const auto has = [&](int who) {
-            for (const auto k : layout_of(who).keys)
-                if (k == key)
-                    return true;
-            return false;
+            return std::ranges::count(layout_of(who).keys, static_cast<std::uint16_t>(key)) != 0;
         };
         if (has(1 - p) || (!has(p) && session.key_last != p))
             return 0;
@@ -153,25 +158,40 @@ int key_for(int p) {
     return key;
 }
 
+// Start and Select on the keyboard are the host's, like the directions.
+void assign_start(int p, int line, int key) {
+    for (auto& layout : layouts)
+        std::ranges::replace(layout.keys, static_cast<std::uint16_t>(key), std::uint16_t{0});
+    dream::boot::start_asked[static_cast<std::size_t>(p)]
+                            [static_cast<std::size_t>(line - kStartLine)] = key;
+}
+
 // PS2 0x2b6400, one player. True when that player leaves the screen.
-bool control(const Ctx& c, Memory& m, int p, unsigned pressed_now) {
-    auto& layout = layout_of(p);
-    auto& row = session.key_line[static_cast<std::size_t>(p)];
-    int line = line_at(row);
-    const auto keys = session.raw_keys[static_cast<std::size_t>(p)];
-    const auto steps = (keys & kDirections) | repeating(m, p);
+bool control(const Ctx& c, Memory& m, int who, unsigned pressed_now, bool clicked) {
+    auto& side = session.key_side[static_cast<std::size_t>(who)];
+    auto& row = session.key_line[static_cast<std::size_t>(side)];
+    const auto keys = session.raw_keys[static_cast<std::size_t>(who)];
+    const auto steps = (keys & kDirections) | repeating(m, who);
     if (steps & (kUp | kDown)) {
         row = (row + (steps & kDown ? 1 : kLines - 1)) % kLines;
-        line = line_at(row);
-        session.key_last = p;
+        session.key_last = side;
         play(c, m, kMove);
-    } else if (keys & (kLeft | kRight) && line == kTypeLine) {
-        layout.type = (layout.type + (keys & kRight ? 1 : kTypes - 1)) % kTypes;
-        play(c, m, kMove);
+    } else if (keys & (kLeft | kRight)) {
+        if (line_at(row) == kTypeLine) {
+            auto& type = layout_of(side).type;
+            type = (type + (keys & kRight ? 1 : kTypes - 1)) % kTypes;
+            play(c, m, kMove);
+        } else if (const int to = keys & kRight ? 1 : 0; to != side && !session.online) {
+            session.key_line[static_cast<std::size_t>(to)] = row;
+            session.key_last = side = to;
+            play(c, m, kMove);
+            return false;
+        }
     }
-    const int key = key_for(p);
-    const bool keyboard = shown(p) == PadKind::kKeyboard && keys & kAttack;
-    const bool accept = keyboard || pressed_now & (kBottom | kRightSide);
+    const int p = side, line = line_at(row);
+    auto& layout = layout_of(p);
+    const bool keyboard = shown(who) == PadKind::kKeyboard && keys & kAttack;
+    const bool accept = clicked || keyboard || pressed_now & (kBottom | kRightSide);
     if (line == kSetup && accept) {
         // The directions of the keyboard have a page of the host's. A controller, or one waiting to
         // be known, is asked for its buttons.
@@ -181,20 +201,31 @@ bool control(const Ctx& c, Memory& m, int p, unsigned pressed_now) {
             open_pad_setup();
         play(c, m, kConfirm);
     } else if (line == kDefault && accept) {
+        constexpr int kOne = 30, kFive = 34;  // the keys 1 and 5, or 2 and 6
         layout = p ? kPlayer2 : kPlayer1;
+        assign_start(p, kStartLine, kOne + p);
+        assign_start(p, kSelectLine, kFive + p);
         play(c, m, kReset);
     } else if (line == kExit && accept) {
         return true;
-    } else if (key) {
-        if (line < kButtonLines)
-            assign_key(p, key, line);
-        play(c, m, kMove);
     } else if (pressed_now) {
         if (line < kButtonLines && shown(p) != PadKind::kKeyboard)
             assign(layout, static_cast<unsigned>(std::countr_zero(pressed_now)), line);
         play(c, m, kMove);
     }
     return (keys & kStart) != 0;
+}
+
+// The line chosen on a half takes the key that was pressed.
+void take_key(const Ctx& c, Memory& m, int p) {
+    const int line = line_at(session.key_line[static_cast<std::size_t>(p)]), key = key_for(p);
+    if (!key || (session.key_side[0] != p && session.key_side[1] != p) || line >= kSetup)
+        return;
+    if (line < kButtonLines)
+        assign_key(p, key, line);
+    else if (line == kStartLine || line == kSelectLine)
+        assign_start(p, line, key);
+    play(c, m, kMove);
 }
 
 // The album turns chapters and zooms with the shoulder buttons.
@@ -242,11 +273,25 @@ std::string numbered(int p, std::size_t button) {
     return name[0] >= '0' && name[0] <= '9' ? "BUTTON " + name : name;
 }
 
+// What Start (0) and Select (1) are on the device a player has.
+std::string start_name(int p, std::size_t which) {
+    const auto n = static_cast<std::size_t>(p);
+    if (shown(p) == PadKind::kKeyboard)
+        return key_name(dream::boot::start_keys[n][which]);
+    auto name = dream::boot::unpack_text(dream::boot::start_names[n][which]);
+    for (auto& ch : name)
+        if (ch >= 'a' && ch <= 'z')
+            ch = static_cast<char>(ch - 32);
+    if (name == "+" || name == "-")
+        return name == "+" ? "PLUS" : "MINUS";
+    return !name.empty() ? name : which ? "SELECT" : "START";
+}
+
 void draw(const Ctx& c, Memory& m, float depth, bool clear_text) {
     const auto at = [&](int picture, int palette, float x, float y, float near) {
         draw_picture(c, m, picture_key(kKeyArt, picture, palette), x, y, depth - near);
     };
-    rectangle(c, m, 0, 0, 640, 480, depth, 0xc0000000u);
+    rectangle(c, m, kSideLeft, 0, kSideRight, 480, depth, 0xc0000000u);
     at(0, 0, 0, 5, 0.1f);
     if (const auto* bar = find_picture(picture_key(kKeyArt, 0)); bar && scene(m) == kFight) {
         // On to the sides of a fight in widescreen.
@@ -255,20 +300,27 @@ void draw(const Ctx& c, Memory& m, float depth, bool clear_text) {
         draw_part(c, m, *bar, {640, 0, 533, h}, {640, 5, 747, 5 + h}, depth - 0.1f);
     }
     at(1, 1, 10, 15, 0.2f);
-    const auto line_y = [](int i) { return 110.0f + 22.0f * static_cast<float>(row_of(i)); };
+    const auto line_y = [](int i) { return 108.0f + 20.0f * static_cast<float>(row_of(i)); };
     for (int p = 0; p < 2; ++p) {
         const auto& layout = layout_of(p);
         const int row = line_at(session.key_line[static_cast<std::size_t>(p)]);
         const float x = p ? 320.0f : 0.0f;
+        const bool worked = session.key_side[0] == p || session.key_side[1] == p;
         for (int i = 0; i < kLines; ++i)
-            at(i == kTypeLine ? 60
-               : i == kSetup  ? 67
-               : i > kSetup   ? 1 + i
-                              : 2 + i,
-               i == row     ? 2
-               : clear_text ? 40
-                            : 3,
+            at(i == kTypeLine     ? 60
+               : i == kStartLine  ? 65
+               : i == kSelectLine ? 66
+               : i == kSetup      ? 67
+               : i > kSetup       ? 15 + i - kDefault
+                                  : 2 + i,
+               i == row && worked ? 2
+               : clear_text       ? 40
+                                  : 3,
                x + 20, line_y(i), 0.1f);
+        for (int row_at = 0; row_at < kLines; ++row_at) {
+            const float y = 108.0f + 20.0f * static_cast<float>(row_at);
+            pointer_line(p * kLines + row_at, x + 8, y, x + 318, y + 20);
+        }
         const auto kind = shown(p);
         if (kind == PadKind::kKeyboard) {
             for (int i = 0; i < kButtonLines; ++i)
@@ -284,13 +336,17 @@ void draw(const Ctx& c, Memory& m, float depth, bool clear_text) {
                 at(first + b, kind == PadKind::kPlayStation ? 4 : 0, x + 220,
                    line_y(layout.pad[static_cast<std::size_t>(b)]), 0.1f);
         }
+        for (std::size_t i = 0; i < 2; ++i)
+            draw_small(c, m, start_name(p, i).c_str(), x + 222,
+                       line_y(kStartLine + static_cast<int>(i)) + 2, depth - 0.1f);
         constexpr std::array kTypeNames{"AUTO", "XBOX", "PS", "SWITCH", "KEYBOARD"};
         constexpr std::array kFound{"KEYBOARD", "XBOX", "PLAYSTATION", "SWITCH", "GENERIC"};
         draw_small(c, m, kTypeNames[static_cast<std::size_t>(layout.type)], x + 222,
-                   line_y(kTypeLine) + 2, depth - 0.1f, row == kTypeLine ? kWhite : 0xffb0b0b0u);
-        at(27, 6, x + 60, 75, 0.1f);
-        at(28 + p, 7, x + 60, 75, 0.15f);
-        draw_small(c, m, kFound[static_cast<std::size_t>(kind)], x + 168, 84, depth - 0.1f);
+                   line_y(kTypeLine) + 2, depth - 0.1f,
+                   row == kTypeLine && worked ? kWhite : 0xffb0b0b0u);
+        at(27, 6, x + 60, 71, 0.1f);       // midway between the bar and TYPE
+        at(28 + p, 7, x + 60, 69, 0.15f);  // 2 higher than the PS2 has it, in the middle
+        draw_small(c, m, kFound[static_cast<std::size_t>(kind)], x + 168, 80, depth - 0.1f);
     }
 }
 
@@ -341,6 +397,26 @@ bool read_layouts(const std::string& key, const std::string& value) {
 }
 
 void use_layouts() {
+    std::vector<dream::boot::ButtonChange> asked;
+    std::unique_lock lock(dream::boot::button_changes.mutex);  // until the host can see them
+    asked.swap(dream::boot::button_changes.asked);
+    for (const auto& a : asked) {
+        if (a.line < 0 && a.pad)
+            reset_buttons(a.player);
+        else if (a.line < 0)
+            layout_of(a.player).keys = (a.player ? kPlayer2 : kPlayer1).keys;
+        else if (a.pad)
+            assign(layout_of(a.player), static_cast<unsigned>(a.button), a.line);
+        else if (a.button)
+            assign_key(a.player, a.button, a.line);
+        else
+            layout_of(a.player).keys[static_cast<std::size_t>(a.line)] = 0;
+        if (a.button && !a.pad)
+            std::ranges::replace(layout_of(1 - a.player).keys, static_cast<std::uint16_t>(a.button),
+                                 std::uint16_t{0});
+    }
+    if (!asked.empty())
+        save_options();
     unsigned keyboard = 0;
     for (unsigned p = 0; p < 2; ++p) {
         std::uint64_t roles = 0;
@@ -394,6 +470,7 @@ void open_key_config() {
     session.key_line = {};
     session.key_typed = dream::boot::typed_key.load();
     session.key_last = 0;
+    session.key_side = {0, 1};
     for (int p = 0; p < 2; ++p) session.key_held[static_cast<std::size_t>(p)] = held_buttons(p);
 }
 
@@ -401,12 +478,25 @@ bool key_config(const Ctx& c, Memory& m, float depth, bool clear_text) {
     ++session.key_frames;
     if (pad_setup_screen(c, m, depth, false))
         return true;
-    bool leave = false;
+    // Lines are numbered on through both halves. Player 1 has the mouse.
+    const auto mouse = pointed();
+    bool leave = (mouse.keys & kSecond) != 0;
+    if (mouse.line >= 0) {
+        const int side = mouse.line / kLines, row = mouse.line % kLines;
+        auto& now = session.key_line[static_cast<std::size_t>(side)];
+        if (std::exchange(session.key_side[0], side) != side || now != row)
+            play(c, m, kMove);
+        now = row;
+        session.key_last = side;
+        if (mouse.clicked && line_at(row) == kTypeLine)
+            session.raw_keys[0] |= kRight;
+    }
     for (int p = 0; p < 2; ++p) {
         const auto held = held_buttons(p);
         const auto before = std::exchange(session.key_held[static_cast<std::size_t>(p)], held);
-        leave |= control(c, m, p, held & ~before);
+        leave |= control(c, m, p, held & ~before, mouse.clicked && p == 0);
     }
+    for (int p = 0; p < 2; ++p) take_key(c, m, p);
     session.key_typed = dream::boot::typed_key.load();
     if (leave) {
         session.key_open = 0;

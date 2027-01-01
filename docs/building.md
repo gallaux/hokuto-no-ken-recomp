@@ -42,7 +42,7 @@ Leave the second line out if you have no disc. You can run it later: the next st
 
 Add `--edition arcade` for the original machine.
 
-Mac and Linux: everything compiles there and passes the tests that need no game, [with every change](../.github/workflows/ci.yml). The game itself has not been
+Mac and Linux: everything compiles there and passes the tests that need no game, [on GitHub](../.github/workflows/ci.yml). The game itself has not been
 played there yet, so tell us how it goes.
 
 ## When something goes wrong

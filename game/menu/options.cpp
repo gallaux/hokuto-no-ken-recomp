@@ -17,20 +17,25 @@
 #include <random>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "dream/render/video_options.h"
 #include "dream/runtime/audio_levels.h"
+#include "dream/runtime/system.h"
 
 #include "game/menu/balance.h"
+#include "game/menu/cheats.h"
 #include "game/menu/dev_menu.h"
 #include "game/menu/engine.h"
 #include "game/menu/key_config.h"
 #include "game/menu/pictures.h"
+#include "game/menu/pointer.h"
 #include "game/menu/ranking.h"
 #include "game/menu/session.h"
 #include "game/menu/testing.h"
 #include "game/ps2/mapped_file.h"
-#include "patches/patches.h"
+#include "patches/patch.h"
 
 namespace hnk {
 
@@ -50,12 +55,14 @@ constexpr std::array<std::int32_t, 6> kSeconds{7, 33, 55, 77, 99, -1};  // PS2 0
 struct Options {
     std::int32_t level = 2, time = 3, wins = 1, violence = 0;
     std::int32_t music = 96, voice = 64, effects = 64;  // of 128, as on the PS2
-    std::int32_t language = 1, kenoh = 1, mixes = 0, clear_text = 0, history = 0, balance = 0;
+    std::int32_t language = 1, mixes = 0, clear_text = 0, history = 0, balance = 0;
+    Cheats cheats;  // not saved
 };
 Options options;
 std::optional<Options> agreed;  // for an online match, in place of the player's own
 std::string player_name;
 bool loaded = false;
+bool option_drawn = false;
 std::int32_t shown_language = 0;                                       // when the screen was opened
 std::atomic<int> music_level{96}, voice_level{64}, effects_level{64};  // read by the audio side
 
@@ -65,13 +72,12 @@ struct Saved {
     int count;
 };
 constexpr std::array kSaved{
-    Saved{"level", &Options::level, 5},           Saved{"round_time", &Options::time, 6},
-    Saved{"win_point", &Options::wins, 5},        Saved{"violence", &Options::violence, 2},
-    Saved{"bgm_level", &Options::music, 129},     Saved{"voice_level", &Options::voice, 129},
-    Saved{"se_level", &Options::effects, 129},    Saved{"language", &Options::language, 2},
-    Saved{"playable_kenoh", &Options::kenoh, 2},  Saved{"ps2_mixes", &Options::mixes, 2},
-    Saved{"history_open", &Options::history, 2},  Saved{"ps2_balance", &Options::balance, 2},
-    Saved{"clear_text", &Options::clear_text, 2},
+    Saved{"level", &Options::level, 5},         Saved{"round_time", &Options::time, 6},
+    Saved{"win_point", &Options::wins, 5},      Saved{"violence", &Options::violence, 2},
+    Saved{"bgm_level", &Options::music, 129},   Saved{"voice_level", &Options::voice, 129},
+    Saved{"se_level", &Options::effects, 129},  Saved{"language", &Options::language, 2},
+    Saved{"ps2_mixes", &Options::mixes, 2},     Saved{"history_open", &Options::history, 2},
+    Saved{"ps2_balance", &Options::balance, 2}, Saved{"clear_text", &Options::clear_text, 2},
 };
 
 std::filesystem::path file() {
@@ -110,7 +116,6 @@ namespace {
 
 void load() {
     loaded = true;
-    options.kenoh = kenoh_enabled;
     options.mixes = g_ps2_mixes;
     std::ifstream in(file());
     std::string line;
@@ -148,8 +153,32 @@ void save() {
 // PS2 song order (0x2fbda0) as track numbers. Its last song, "Namida", is not in the arcade and
 // comes from the PS2 disc.
 constexpr std::array kSongs{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20, 23};
+constexpr std::array<std::string_view, kSongs.size() + 1> kSongNames{
+    "Ai wo Torimodose!!",
+    "Raoh's Last Moments",
+    "Staff Roll",
+    "Character Select",
+    "Versus",
+    "Continue",
+    "Game Over",
+    "New Challenger",
+    "Victory",
+    "Ranking",
+    "Lin's Village",
+    "Southern Cross",
+    "Mamiya's Village",
+    "Heliport",
+    "Juda's Castle",
+    "Land of Beginning",
+    "Hokuto Renki Touza",
+    "Holy Emperor's Cross Mausoleum",
+    "Fatal KO",
+    "Title",
+    "Namida (Inst.)"};
 constexpr std::array kVoiceLines{108, 111, 84, 97, 85,
                                  112, 88,  91, 86, 75};  // the same on both machines
+constexpr std::array<std::string_view, kVoiceLines.size()> kFighterNames{
+    "Kenshiro", "Raoh", "Toki", "Jagi", "Shin", "Rei", "Juda", "Souther", "Mr. Heart", "Mamiya"};
 // After the fighters: the announcer, and the effects every fight shares. Both are ours, from the
 // arcade's own debug menu (0x8c111c1a).
 constexpr int kFighters = static_cast<int>(kVoiceLines.size()), kAnnouncerRow = kFighters,
@@ -239,7 +268,7 @@ void play_voice(const Ctx& c, Memory& m, int line) {
 
 // --- pages --------------------------------------------------------------------------------------
 
-enum class OptionPage : std::int32_t { kRoot, kGame, kSound, kExtra, kRanking, kKeys, kDisplay };
+enum class OptionPage : std::int32_t { kRoot, kGame, kSound, kRanking, kKeys, kDisplay };
 OptionPage page() {
     return static_cast<OptionPage>(session.option_page);
 }
@@ -258,10 +287,8 @@ int root_row(OptionPage which) {
             return 2;
         case OptionPage::kDisplay:
             return 3;
-        case OptionPage::kSound:
-            return 4;
         default:
-            return 5;
+            return 4;
     }
 }
 
@@ -271,10 +298,11 @@ void leave_page() {
 }
 
 constexpr int kTitlePicture = 1, kExitTitle = 10;
-constexpr int kDefaultPicture = 18, kExitPicture = 19, kExtraPicture = 200, kDevPicture = 221;
-constexpr std::array kRootRows{4, 5, 6, 7, 8, kExtraPicture, 10};
-constexpr std::array kGameRows{14, 15, 16, 17, kDefaultPicture, kExitPicture};
-constexpr std::array kSoundRows{87, 88, 89, 90, 91, 92, 209, kDefaultPicture, kExitPicture};
+// The lines of ours are 203 to 224, in the order of the tool that makes them.
+constexpr int kDefaultPicture = 18, kExitPicture = 19;
+constexpr std::array kRootRows{4, 5, 6, 7, 8, kExitTitle};
+constexpr std::array kGameRows{14, 15, 16, 17, 212, 206, kDefaultPicture, kExitPicture};
+constexpr std::array kSoundRows{87, 88, 89, 90, 91, 92, 223, 209, kDefaultPicture, kExitPicture};
 // The PS2's own two settings, ANTI ALIAS and POSITION, are for the televisions of its day.
 // A line of a page of ours: a setting kept here and the names of its two values, or one the host
 // keeps.
@@ -284,31 +312,38 @@ struct Row {
     std::array<const char*, 2> names{};
     int display = -1;  // of dream::boot::DisplaySetting
 };
+// As in Profile::shown_patches.
+constexpr int kArtSetting = dream::boot::kPatchSetting, kMusicSetting = dream::boot::kPatchSetting1;
 constexpr std::array kDisplayRows{Row{207, &Options::language, {"Japanese", "English"}},
                                   Row{203, nullptr, {}, dream::boot::kFilterSetting},
                                   Row{204, nullptr, {}, dream::boot::kScreenSetting},
                                   Row{205, nullptr, {}, dream::boot::kWideSetting},
+                                  Row{222, nullptr, {}, dream::boot::kStretchSetting},
+                                  Row{224, nullptr, {}, kArtSetting},
                                   Row{210, &Options::clear_text, {"Off", "On"}},
                                   Row{kDefaultPicture},
                                   Row{kExitPicture}};
-// What changes the game itself.
-constexpr std::array kExtraRows{Row{208, &Options::kenoh, {"Off", "On"}},
-                                Row{212, &Options::balance, {"Arcade", "PS2"}},
-                                Row{206, nullptr, {}, dream::boot::kSpeedSetting},
-                                Row{211, &Options::history, {"Earned", "All open"}},
-                                Row{kDevPicture},
-                                Row{kExitPicture}};
+// After the PS2's four on GAME OPTION.
+constexpr std::array kGameOwn{Row{212, &Options::balance, {"Arcade", "PS2"}},
+                              Row{206, nullptr, {}, dream::boot::kSpeedSetting}};
 constexpr std::array<std::int32_t Options::*, 4> kGameValues{&Options::level, &Options::time,
                                                              &Options::wins, &Options::violence};
 constexpr std::array kGameCounts{5, 6, 5, 2}, kGamePictures{20, 25, 31, 36};
 constexpr std::array<std::int32_t Options::*, 3> kVolumes{&Options::music, &Options::voice,
                                                           &Options::effects};
-enum SoundRow { kSongRow = 3, kFighterRow, kLineRow, kMixRow, kSoundDefault, kSoundExit };
+enum SoundRow {
+    kSongRow = 3,
+    kFighterRow,
+    kLineRow,
+    kMusicRow,
+    kMixRow,
+    kSoundDefault,
+    kSoundExit
+};
 
 std::span<const Row> own_rows() {
-    if (page() == OptionPage::kDisplay)
-        return kDisplayRows;
-    return page() == OptionPage::kExtra ? std::span<const Row>(kExtraRows) : std::span<const Row>{};
+    return page() == OptionPage::kDisplay ? std::span<const Row>(kDisplayRows)
+                                          : std::span<const Row>{};
 }
 
 int row_count() {
@@ -317,7 +352,6 @@ int row_count() {
             return static_cast<int>(kGameRows.size());
         case OptionPage::kSound:
             return static_cast<int>(kSoundRows.size());
-        case OptionPage::kExtra:
         case OptionPage::kDisplay:
             return static_cast<int>(own_rows().size());
         default:
@@ -390,6 +424,20 @@ struct Painter {
     void value(const char* s, float x, float y) const {
         draw_small(c, m, s, std::floor(x - small_width(s) / 2), y - 8, kFront);
     }
+    // Over two lines when it is wider than the room between the arrows.
+    void title(std::string_view text, float x, float y) const {
+        const std::string whole(text);
+        if (small_width(whole.c_str()) <= 186) {
+            value(whole.c_str(), x, y);
+            return;
+        }
+        std::size_t cut = whole.find(' ');
+        for (auto at = cut; at != whole.npos; at = whole.find(' ', at + 1))
+            if (small_width(whole.substr(0, at).c_str()) <= 186)
+                cut = at;
+        value(whole.substr(0, cut).c_str(), x, y - 8);
+        value(whole.substr(cut + 1).c_str(), x, y + 8);
+    }
     void number(int value, float ones, float y) const {
         for (float x = ones;; x -= 13) {
             centred(46 + value % 10, kValue, x, y);
@@ -399,11 +447,22 @@ struct Painter {
     }
 };
 
+// A 16:9 screen has room beside the PS2's picture: ruins in the brown of its sky.
+void sides(const Ctx& c, Memory& m) {
+    constexpr int kLeftRuins = 225, kRightRuins = 226;
+    if (!dream::boot::wide_view)
+        return;
+    draw_picture(c, m, picture_key(kOptionArt, kLeftRuins), -107, 64, kBack);
+    draw_picture(c, m, picture_key(kOptionArt, kRightRuins), 640, 64, kBack);
+}
+
 // The first page. On the PS2 it stays in view behind the others, darkened.
 void draw_root(const Painter& p, int row) {
+    option_drawn = true;
     const auto& [c, m] = p;
     rectangle(c, m, 0, 0, 640, 480, kBlack, 0xff000000u);
     p.at(0, 0, 0, 0, kBack);
+    sides(c, m);
     p.centred(kTitlePicture, 1, 320, 80, kFrame);
     p.at(2, 1, 0, 64, kFrame);
     if (const auto* side = find_picture(picture_key(kOptionArt, 2, 1))) {
@@ -411,9 +470,12 @@ void draw_root(const Painter& p, int row) {
         draw_part(c, m, *side, {w, 0, 0, h}, {640 - w, 64, 640, 64 + h}, kFrame);
     }
     p.flame(320, 175.0f + 40.0f * static_cast<float>(row));
-    for (std::size_t i = 0; i < kRootRows.size(); ++i)
-        p.centred(kRootRows[i], static_cast<int>(i) == row ? kRootOn : kRootOff, 320,
-                  180.0f + 40.0f * static_cast<float>(i), kLines);
+    for (std::size_t i = 0; i < kRootRows.size(); ++i) {
+        const float y = 180.0f + 40.0f * static_cast<float>(i);
+        p.centred(kRootRows[i], static_cast<int>(i) == row ? kRootOn : kRootOff, 320, y, kLines);
+        if (page() == OptionPage::kRoot)
+            pointer_line(static_cast<int>(i), 190, y - 20, 450, y + 20);
+    }
 }
 
 std::string filter_name(int setting) {
@@ -445,10 +507,22 @@ std::string value_name(const Row& row) {
         case dream::boot::kScreenSetting:
             return kScreens[static_cast<std::size_t>(now) % kScreens.size()];
         case dream::boot::kWideSetting:
+        case dream::boot::kStretchSetting:
             return now ? "On" : "Off";
+        case kArtSetting:
+            return now ? "PS2" : "Arcade";
         default:
             return std::to_string(now) + "%";
     }
+}
+
+// The artwork and the music are chosen as the game starts.
+void restart_note(const Painter& p) {
+    static const int art = dream::boot::display_now[kArtSetting],
+                     music = dream::boot::display_now[kMusicSetting];
+    if ((page() == OptionPage::kDisplay && dream::boot::display_now[kArtSetting] != art) ||
+        (page() == OptionPage::kSound && dream::boot::display_now[kMusicSetting] != music))
+        p.value("From the next start of the game", 446, 100);
 }
 
 void draw(const Ctx& c, Memory& m) {
@@ -458,9 +532,11 @@ void draw(const Ctx& c, Memory& m) {
     draw_root(p, page() == OptionPage::kRoot ? row : root_row(page()));
     if (page() == OptionPage::kRoot || page() == OptionPage::kKeys)
         return;
-    rectangle(c, m, 0, 0, 640, 480, kShade, 0xc0000000u);
+    rectangle(c, m, kSideLeft, 0, kSideRight, 480, kShade, 0xc0000000u);
     p.at(12, kBarColours, 0, 35, kBar);
-    const auto line = [](int i) { return 120.0f + 40.0f * static_cast<float>(i); };
+    // The PS2's distance, as long as the lines fit.
+    const float apart = row_count() > 9 ? 35.0f : 40.0f;
+    const auto line = [&](int i) { return 120.0f + apart * static_cast<float>(i); };
     if (page() == OptionPage::kGame) {
         p.at(13, kHeading, 40, 45, kNear);
         for (int i = 0; i < row_count(); ++i) {
@@ -468,6 +544,9 @@ void draw(const Ctx& c, Memory& m) {
             p.at(kGameRows[n], i == row ? kOn : off, 80, line(i));
             if (n < kGameValues.size()) {
                 p.centred(kGamePictures[n] + options.*kGameValues[n], kValue, 480, line(i) + 12);
+                p.arrows(400, 560, line(i) + 12, i == row);
+            } else if (const auto own = n - kGameValues.size(); own < kGameOwn.size()) {
+                p.value(value_name(kGameOwn[own]).c_str(), 480, line(i) + 12);
                 p.arrows(400, 560, line(i) + 12, i == row);
             }
         }
@@ -485,26 +564,23 @@ void draw(const Ctx& c, Memory& m) {
                 rectangle(c, m, 360, y - 8, 360 + 2.0f * static_cast<float>(v), y + 8, kNear,
                           0x80d00000u);
         }
-        // Our menus stay in English whatever the language of the game, as far as the pack has
-        // English song names. Fighter names are part of the shared pictures.
-        const int song = session.option_track == static_cast<int>(kSongs.size())
-                             ? 123
-                             : 93 + session.option_track;
-        for (const int language : {2, 1}) {
-            if (find_picture(picture_key(kOptionArt, song, kSong, language))) {
-                p.centred(song, kSong, 480, 250, kFront, language);
-                break;
-            }
-        }
+        // The disc has these names in a small thin font, and in the language of the game. Ours are
+        // in the lettering of the other values, and in English like the page.
+        p.title(kSongNames[static_cast<std::size_t>(session.option_track)], 480,
+                line(kSongRow) + 12);
         if (session.option_fighter < kFighters)
-            p.centred(113 + session.option_fighter, kSong, 480, 290);
+            p.title(kFighterNames[static_cast<std::size_t>(session.option_fighter)], 480,
+                    line(kFighterRow) + 12);
         else
-            p.value(session.option_fighter == kAnnouncerRow ? "Announcer" : "Effects", 480, 290);
-        p.number(session.option_line + 1, 488, 332);
+            p.value(session.option_fighter == kAnnouncerRow ? "Announcer" : "Effects", 480,
+                    line(kFighterRow) + 12);
+        p.number(session.option_line + 1, 488, line(kLineRow) + 12);
+        p.value(dream::boot::display_now[kMusicSetting] ? "PS2" : "Arcade", 480,
+                line(kMusicRow) + 12);
         p.value(options.mixes ? "PS2" : "Arcade", 480, line(kMixRow) + 12);
         for (int i = kSongRow; i <= kMixRow; ++i) p.arrows(370, 590, line(i) + 12, i == row);
     } else {
-        p.at(page() == OptionPage::kDisplay ? 38 : kExtraPicture, kHeading, 40, 45, kNear);
+        p.at(38, kHeading, 40, 45, kNear);
         int i = 0;
         for (const auto& own : own_rows()) {
             p.at(own.picture, i == row ? kOn : off, 56, line(i));
@@ -515,15 +591,34 @@ void draw(const Ctx& c, Memory& m) {
             ++i;
         }
     }
+    restart_note(p);
+    // A line with values goes on to the next, its arrows both ways. A song or a voice is played.
+    const bool sound = page() == OptionPage::kSound;
+    for (int i = 0; i < row_count(); ++i) {
+        const bool last = i >= row_count() - 2;
+        const float top = line(i) + 12 - apart / 2, bottom = top + apart;
+        const bool volume = sound && i < static_cast<int>(kVolumes.size());
+        const bool plays = sound && i >= kSongRow && i <= kLineRow;
+        const auto keys = last || plays ? kAttack : volume ? 0u : kRight;
+        pointer_line(i, 40, top, last ? 330.0f : 630.0f, bottom, keys);
+        if (last || volume)
+            continue;
+        const float left = page() == OptionPage::kGame ? 400.0f : 370.0f,
+                    right = page() == OptionPage::kGame ? 560.0f : 590.0f;
+        pointer_line(i, left - 22, top, left + 22, bottom, kLeft);
+        pointer_line(i, right - 22, top, right + 22, bottom, kRight);
+    }
 }
 
 // --- controls -----------------------------------------------------------------------------------
 
 void defaults(OptionPage which) {
     const Options fresh;
-    if (which == OptionPage::kGame)
+    if (which == OptionPage::kGame) {
         for (const auto v : kGameValues) options.*v = fresh.*v;
-    else if (which == OptionPage::kSound)
+        options.balance = fresh.balance;
+        dream::boot::display_step[dream::boot::kSpeedSetting] = dream::boot::kToFullSpeed;
+    } else if (which == OptionPage::kSound)
         for (const auto v : kVolumes) options.*v = fresh.*v;
     if (which == OptionPage::kSound)
         options.mixes = fresh.mixes;
@@ -537,6 +632,10 @@ void adjust(const Ctx& c, Memory& m, int by) {
     if (page() == OptionPage::kGame && n < kGameValues.size()) {
         auto& v = options.*kGameValues[n];
         v = turned(v, by, kGameCounts[n]);
+    } else if (page() == OptionPage::kGame && n == kGameValues.size()) {
+        options.balance ^= 1;
+    } else if (page() == OptionPage::kGame && n == kGameValues.size() + 1) {
+        dream::boot::display_step[dream::boot::kSpeedSetting] += by;
     } else if (!own_rows().empty() && own_rows()[n].display >= 0) {
         dream::boot::display_step[static_cast<std::size_t>(own_rows()[n].display)] += by;
     } else if (!own_rows().empty() && own_rows()[n].value) {
@@ -545,6 +644,8 @@ void adjust(const Ctx& c, Memory& m, int by) {
     } else if (page() == OptionPage::kSound && n < kVolumes.size()) {
         auto& v = options.*kVolumes[n];
         v = std::clamp(v + by, 0, 128);
+    } else if (page() == OptionPage::kSound && row == kMusicRow) {
+        dream::boot::display_step[kMusicSetting] += by;
     } else if (page() == OptionPage::kSound && row == kMixRow) {
         options.mixes ^= 1;
     } else if (page() == OptionPage::kSound && row == kSongRow) {
@@ -575,9 +676,20 @@ void ranking_page(const Ctx& c, Memory& m, std::uint32_t keys) {
         --session.clear_shown;
         return;
     }
+    if (session.clear_prompt) {
+        keys |= follow_pointer(c, m, session.clear_no);
+        pointer_line(0, 280, y - 8, 334, y + 24);
+        pointer_line(1, 344, y - 8, 400, y + 24);
+    } else {
+        keys |= pointed().keys;
+        pointer_line(0, -107, 0, 320, 480, kLeft);
+        pointer_line(0, 320, 0, 747, 480, kRight);
+        pointer_line(0, 30, y - 12, 330, 480, kThird);
+    }
     if (keys & kThird) {
         session.clear_prompt ^= 1;
         session.clear_no = 1;
+        forget_pointer();
         play(c, m, kMove);
         keys = 0;
     }
@@ -636,9 +748,6 @@ bool accept(const Ctx& c, Memory& m) {
             case 4:
                 turn_to(OptionPage::kSound, 0);
                 break;
-            case 5:
-                turn_to(OptionPage::kExtra, 0);
-                break;
             default:
                 return false;
         }
@@ -659,12 +768,6 @@ bool accept(const Ctx& c, Memory& m) {
         session.voice_wait = 1;
         return true;
     }
-    if (page() == OptionPage::kExtra && row == row_count() - 2) {
-        play(c, m, kConfirm);
-        leave_page();
-        open_dev_menu();
-        return false;
-    }
     if (page() == OptionPage::kDisplay && row == row_count() - 2) {
         defaults(page());
         apply_options(m);
@@ -673,7 +776,7 @@ bool accept(const Ctx& c, Memory& m) {
         play(c, m, kReset);
         return true;
     }
-    const bool reset = (page() == OptionPage::kGame && row == 4) ||
+    const bool reset = (page() == OptionPage::kGame && row == row_count() - 2) ||
                        (page() == OptionPage::kSound && row == kSoundDefault);
     const bool leave = row == row_count() - 1;
     if (reset) {
@@ -710,6 +813,16 @@ void scale_audio(dream::AudioLevels& levels) {
     levels.effects = levels.effects * effects_level / 64;
 }
 
+namespace {
+// What is heard follows at once.
+void apply_sound() {
+    g_ps2_mixes = options.mixes != 0;  // everybody's own, also online
+    music_level = options.music;
+    voice_level = options.voice;
+    effects_level = options.effects;
+}
+}  // namespace
+
 // The arcade reads these from its game record at the start of each match.
 void apply_options(Memory& m) {
     if (!loaded)
@@ -733,13 +846,163 @@ void apply_options(Memory& m) {
         word(50, 1);
     }
     m.write8(g + 55, static_cast<std::uint8_t>(now.violence));
-    kenoh_enabled = now.kenoh != 0;
-    g_ps2_mixes = options.mixes != 0;  // what is heard is everybody's own
     history_open_all = now.history != 0;
     g_ps2_balance = now.balance != 0;
-    music_level = options.music;
-    voice_level = options.voice;
-    effects_level = options.effects;
+    apply_sound();
+}
+
+namespace {
+using dream::MenuOption;
+using dream::PatchPage;
+constexpr std::array<const char*, 5> kLevels{"Beginner", "Easy", "Normal", "Hard", "Mania"},
+    kWins{"1", "3", "5", "7", "9"};
+constexpr std::array<const char*, 6> kTimes{"7", "33", "55", "77", "99", "No limit"};
+constexpr std::array<const char*, 2> kViolence{"Strong", "Mild"}, kLanguages{"Japanese", "English"},
+    kBalances{"Arcade", "PS2"}, kAlbum{"Earned", "All open"};
+
+struct Shared {
+    std::int32_t& (*value)(Options&);
+    const char *key, *label, *description;
+    PatchPage page;
+    MenuOption option;
+};
+constexpr Options kFresh;
+constexpr auto volume = [](std::int32_t Options::* v) {
+    return MenuOption::number(0, 128, 1, kFresh.*v);
+};
+constexpr std::array<const char*, 4> kWho{"Off", "1P", "2P", "Both"};
+template <std::int32_t Options::* V>
+std::int32_t& of(Options& o) {
+    return o.*V;
+}
+template <std::int32_t Cheats::* V>
+std::int32_t& cheat(Options& o) {
+    return o.cheats.*V;
+}
+constexpr std::array kShared{
+    Shared{&of<&Options::language>, "game_language", "Game language",
+           "Of the game's texts and pictures. What is on the screen changes with the next one.",
+           PatchPage::Display, MenuOption::choice(kLanguages, 1)},
+    Shared{&of<&Options::level>, "level", "Game level", "How strong the computer plays.",
+           PatchPage::Game, MenuOption::choice(kLevels, kFresh.level)},
+    Shared{&of<&Options::time>, "round_time", "Time limit", "Of a round. From the next match.",
+           PatchPage::Game, MenuOption::choice(kTimes, kFresh.time)},
+    Shared{&of<&Options::wins>, "win_point", "Win point", "Rounds in a match. From the next match.",
+           PatchPage::Game, MenuOption::choice(kWins, kFresh.wins)},
+    Shared{&of<&Options::violence>, "violence", "Violence",
+           "How bloody it gets. From the next match.", PatchPage::Game,
+           MenuOption::choice(kViolence, kFresh.violence)},
+    Shared{&of<&Options::balance>, "balance", "Balance",
+           "The fighters as strong as on the arcade or on the PS2. From the next match.",
+           PatchPage::Game, MenuOption::choice(kBalances)},
+    Shared{&of<&Options::clear_text>, "clear_text", "Clear text",
+           "Sharper letters for the help on the KEY CONFIG screen.", PatchPage::Display,
+           MenuOption::toggle(false)},
+    Shared{&of<&Options::music>, "bgm_level", "BGM volume",
+           "Of 128, as on the PS2, which starts at 96.", PatchPage::Sound, volume(&Options::music)},
+    Shared{&of<&Options::voice>, "voice_level", "Voice volume",
+           "Of 128, as on the PS2, which starts at 64.", PatchPage::Sound, volume(&Options::voice)},
+    Shared{&of<&Options::effects>, "se_level", "SE volume",
+           "Of 128, as on the PS2, which starts at 64.", PatchPage::Sound,
+           volume(&Options::effects)},
+    Shared{&of<&Options::mixes>, "song_mixes", "Song mixes",
+           "Two songs were remixed for the PS2. Needs its music.", PatchPage::Sound,
+           MenuOption::choice(kBalances)},
+    Shared{&of<&Options::history>, "history_open", "History",
+           "The pictures of the album: as you earn them, or all of them.", PatchPage::Cheats,
+           MenuOption::choice(kAlbum)},
+    Shared{&cheat<&Cheats::life>, "cheat_life", "Endless life", "The life bar stays full.",
+           PatchPage::Cheats, MenuOption::choice(kWho)},
+    Shared{&cheat<&Cheats::aura>, "cheat_aura", "Endless aura", "Super moves at any time.",
+           PatchPage::Cheats, MenuOption::choice(kWho)},
+    Shared{&cheat<&Cheats::boost>, "cheat_boost", "Endless boost", "The boost gauge stays full.",
+           PatchPage::Cheats, MenuOption::choice(kWho)},
+    Shared{&cheat<&Cheats::fatal>, "cheat_fatal", "Fatal KO ready",
+           "The other one has no star left: the Fatal KO can come at any time.", PatchPage::Cheats,
+           MenuOption::choice(kWho)},
+    Shared{&cheat<&Cheats::one_hit>, "cheat_one_hit", "One hit wins",
+           "The other one is always one hit from defeat.", PatchPage::Cheats,
+           MenuOption::choice(kWho)}};
+
+dream::PatchMenuEntry entry_of(std::size_t n) {
+    const auto& s = kShared[n];
+    dream::PatchMenuEntry entry{s.key, s.label, s.description, s.option, true, {}, s.page};
+    entry.shared = true;
+    entry.above = n == 0;
+    if (n) {
+        entry.needs_key = "edition";
+        entry.needs_value = 0;
+    }
+    return entry;
+}
+
+// The menu asks from another thread: the choice waits for the next picture of the game.
+class OptionPatch final : public dream::boot::Patch {
+public:
+    explicit OptionPatch(std::size_t n) : Patch(entry_of(n)), shared_(kShared[n]) {}
+    bool configure(int, const dream::boot::PatchOptions&) override { return true; }
+    void request_live_change(int value) override { asked_ = value; }
+    std::optional<int> live_value(dream::System&) const override {
+        if (const int asked = asked_; asked >= 0)
+            return asked;
+        if (!loaded)
+            load();
+        return shared_.value(options);
+    }
+    void on_guest_vblank(dream::System& sys) override {
+        const int asked = asked_.exchange(-1);
+        if (asked < 0 || shared_.value(options) == asked)
+            return;
+        shared_.value(options) = asked;
+        save();
+        if (console_edition)
+            apply_sound();
+        // The title is drawn again, in the other language. Option does that as it closes.
+        if (&shared_.value(options) == &options.language && scene(sys.memory) == kTitle &&
+            !session.option_open)
+            session.new_language = 1;
+    }
+
+private:
+    const Shared& shared_;
+    std::atomic<int> asked_{-1};
+};
+class DevMenuPatch final : public dream::boot::Patch {
+public:
+    DevMenuPatch() : Patch(entry()) {}
+    bool configure(int, const dream::boot::PatchOptions&) override { return true; }
+    void request_live_change(int) override { asked_ = true; }
+    std::optional<int> live_value(dream::System& sys) const override {
+        const int now = scene(sys.memory);
+        return console_edition && !session.online && !session.dev_menu &&
+               ((now == kTitle && !session.history.open && !session.online_page) || now == kFight);
+    }
+    void on_guest_vblank(dream::System&) override {
+        if (asked_.exchange(false))
+            session.dev_asked = 1;
+    }
+
+private:
+    static dream::PatchMenuEntry entry() {
+        dream::PatchMenuEntry e{"dev_menu", "Dev menu",
+                                "The developers' own, left in the arcade program. From the title "
+                                "or a fight, which ends.",
+                                MenuOption::toggle(false), true};
+        e.action = true;
+        e.needs_key = "edition";
+        e.needs_value = 0;
+        return e;
+    }
+    std::atomic<bool> asked_{false};
+};
+}  // namespace
+
+std::unique_ptr<dream::boot::Patch> make_dev_menu_patch() {
+    return std::make_unique<DevMenuPatch>();
+}
+
+std::unique_ptr<dream::boot::Patch> option_patch(std::size_t n) {
+    return std::make_unique<OptionPatch>(n);
 }
 
 namespace {
@@ -749,8 +1012,7 @@ struct Digit {
 };
 constexpr std::array kDigits{Digit{&Options::language, 2}, Digit{&Options::level, 5},
                              Digit{&Options::time, 6},     Digit{&Options::wins, 5},
-                             Digit{&Options::violence, 2}, Digit{&Options::kenoh, 2},
-                             Digit{&Options::balance, 2}};
+                             Digit{&Options::violence, 2}, Digit{&Options::balance, 2}};
 }  // namespace
 
 std::uint32_t online_rules() {
@@ -795,6 +1057,10 @@ std::string login_name() {
     return name.size() < 2 ? std::string{} : name.substr(0, 10);
 }
 
+const Cheats& cheats() {
+    return options.cheats;
+}
+
 const std::string& online_name() {
     if (!loaded)
         load();
@@ -821,11 +1087,17 @@ void save_options() {
     save();
 }
 
+bool take_option_drawn() {
+    return std::exchange(option_drawn, false);
+}
+
 void draw_option_page(const Ctx& c, Memory& m, int heading) {
+    option_drawn = true;
     const Painter p{c, m};
     rectangle(c, m, 0, 0, 640, 480, kBlack, 0xff000000u);
     p.at(0, 0, 0, 0, kBack);
-    rectangle(c, m, 0, 0, 640, 480, kShade, 0xc0000000u);
+    sides(c, m);
+    rectangle(c, m, kSideLeft, 0, kSideRight, 480, kShade, 0xc0000000u);
     p.at(12, kBarColours, 0, 35, kBar);
     p.at(heading, kHeading, 40, 45, kNear);
 }
@@ -847,6 +1119,8 @@ bool option_screen(const Ctx& c, Memory& m, std::uint32_t keys) {
         turn_to(OptionPage::kRoot, 0);
         shown_language = options.language;
     }
+    if (session.dev_asked)
+        turn_to(OptionPage::kRoot, 0);
     if (page() == OptionPage::kRanking) {
         ranking_page(c, m, keys);
         return true;
@@ -860,6 +1134,21 @@ bool option_screen(const Ctx& c, Memory& m, std::uint32_t keys) {
         return true;
     }
     keys |= repeating(m, 0) | repeating(m, 1);
+    const auto mouse = pointed();
+    if (mouse.line >= 0 && mouse.line != session.option_row && mouse.line < row_count()) {
+        session.option_row = mouse.line;
+        play(c, m, kMove);
+    }
+    keys |= mouse.keys;
+    // A click on the bar of a volume sets it.
+    if (mouse.clicked && page() == OptionPage::kSound && mouse.line >= 0 &&
+        static_cast<std::size_t>(mouse.line) < kVolumes.size() && mouse.x > 350) {
+        options.*kVolumes[static_cast<std::size_t>(mouse.line)] =
+            std::clamp(static_cast<int>(mouse.x - 360) / 2, 0, 128);
+        apply_options(m);
+        play(c, m, kMove);
+        save();
+    }
 
     if (session.voice_wait && !session.voice_load && call(c, m, kVoicesReady)) {
         session.voice_wait = 0;
@@ -884,6 +1173,11 @@ bool option_screen(const Ctx& c, Memory& m, std::uint32_t keys) {
             stay = false;
         else
             leave_page();
+    }
+    if (session.dev_asked) {
+        session.dev_asked = 0;
+        open_dev_menu();
+        stay = false;
     }
     if (!stay) {
         call(c, m, kSetSpeed, 2);

@@ -12,12 +12,14 @@
 | Record, play back in Training | left shoulder, left trigger | N, M | keypad 7, 8 |
 | Pause | Start | 1 | 2 |
 
-These are the PS2's buttons. Change them in **OPTION > KEY CONFIG**, also from the pause menu: go to a line and press the button or key it should have.
+These are the PS2's buttons. Change them in **OPTION > KEY CONFIG**, also from the pause menu: go to a line and press the button or key it should have. Left and right go over to the other player's half. The Tab menu has them under CONTROLS too.
+
+The mouse works in every menu: point at a line, click, and go back with the right button. In the History album and the command lists the wheel scrolls; in the album a click brings a line to the middle, and a click there opens it. During an online match only the Tab menu takes the mouse.
 
 In menus a controller's bottom button confirms and the right one goes back. The game tells you which buttons it means, with the signs of the
 controller you hold.
 
-**Tab** opens a menu over the game, which waits meanwhile: GAME (edition, speed), CONTROLS, DISPLAY, SOUND, and save states. **F11** is full screen.
+**Tab** opens a menu over the game, which waits meanwhile. It has the options of the Option screen, in the same places and with the same values, and more: save states, the keys of the program, the menu's own language, and EXTRA. **Esc** asks whether to quit. **F11** is full screen.
 
 ### Controllers
 
@@ -34,7 +36,7 @@ Raoh as the ruler he becomes, with moves and strength of his own. In the arcade 
 3. Press **Start**. It now says `KENOH`, in red. Start again turns him back into Raoh.
 4. Confirm as usual.
 
-His moves are on the pause menu's COMMAND LIST. OPTION > EXTRA can turn him off. On the PS2 it works the same way, once every picture of History has been
+His moves are on the pause menu's COMMAND LIST. On the PS2 it works the same way, once every picture of History has been
 earned. Here he is there from the start, also in the Arcade edition. The original arcade machine never let anyone pick him.
 
 ## Modes
@@ -64,17 +66,18 @@ On the pause menu:
 
 | OPTION | |
 |---|---|
-| GAME OPTION | difficulty, rounds, time, violence |
-| DISPLAY SETTINGS | language, filter, window or full screen, widescreen, clearer menu text |
-| SOUND SETTINGS | volumes, arcade or PS2 mix of two songs. Also plays every song, voice, announcer line and sound effect |
+| GAME OPTION | difficulty, rounds, time, violence, the arcade's or the PS2's balance, game speed |
+| DISPLAY SETTINGS | language, filter, window or full screen, widescreen, stretch, arcade or PS2 artwork, clearer menu text |
+| SOUND SETTINGS | volumes, arcade or PS2 music, and the mix of two songs. Also plays every song, voice, announcer line and sound effect |
 | KEY CONFIG | buttons and keys |
-| EXTRA | what changes the game itself: Ken-Oh, the PS2's balance, game speed, all History pictures, and the [developers' menu](hidden-content.md) |
+| GAME, in the Tab menu | also Console or Arcade |
+| EXTRA, in the Tab menu | the [developers' menu](hidden-content.md), and CHEATS: all History pictures, endless life, aura or boost, Fatal KO at any time, one hit wins. Each for 1P, 2P or both. They are off again at the next start, never count online, and fights with them leave no score |
 
 The filters are RetroArch's: eight kinds of picture tube, four of scanlines, and xBRZ and ScaleFX for smooth edges.
 
 ## Two editions
 
-*Console* has the PS2's menus and modes. *Arcade* is the original machine, coins included. Switch in the menu: the game asks, then starts again. A save
+*Console* has the PS2's menus and modes. *Arcade* is the original machine, coins included. Switch in the Tab menu, under GAME: it changes at the next start, or with Restart Game. A save
 state only loads in the edition it was made in. Without the PS2 disc there is only Arcade.
 
 ## Your files

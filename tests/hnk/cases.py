@@ -135,7 +135,7 @@ def closes(r):
 
 def options():
     everything = (OPTION + seq(1300, 'down down down down a right right down left down left down right a', 30)
-                  + seq(1800, 'down right a down right a', 90) + seq(2500, 'down a down a') + seq(2700, 'down a a down a b b'))
+                  + seq(1800, 'down right a down right a', 90) + seq(2500, 'down down a down a', 40) + seq(2700, 'down a a down a b b'))
     yield Job('o1', 3300, everything, both(says('voice bank 2 line 0', 'voice bank 2 line 1', 'ps2 music: track 1'),
                                            saved('win_point=1', 'language=1', 'ps2_balance=0')), every=20)
     game = OPTION + seq(1300, 'a right down right down right down right down b down down a') + keys('a@2300 start@2400')
@@ -151,6 +151,51 @@ def options():
         yield Job('sound_' + name, 4900, noise, loudness(name), options=text, sound=True)
     yield Job('n1', 4000, OPTION + seq(1300, 'down down down down a down down down left a'), namida, sound=True)
 
+    # The menu of the Tab key turns the same options, in a fight as well.
+    for key, value, line in (('level', 4, 'level=4'), ('bgm_level', 0, 'bgm_level=0'), ('history_open', 1, 'history_open=1'),
+                             ('balance', 1, 'ps2_balance=1'), ('game_language', 0, 'language=0')):
+        yield Job('tab_' + key, 1500, [], saved(line), env={'DREAM_MENU_AT': '1100', 'DREAM_MENU_SET': f'{key}={value}'})
+    # Cheats: what each holds, and that the scores are as before.
+    for key, sign in (('life', r'life 192 (?!192)'), ('aura', r'aura 256 (?!256)'), ('boost', r'boost 222 (?!222)'), ('fatal', r'stars \d 0$'), ('one_hit', r'life \d+ [01] ')):
+        yield Job('cheat_' + key, 6000, keys('a@1100 a@1500') + mash(3400, 5900, 24, 'axby'),
+                  lambda r, sign=sign: [] if len(re.findall(sign, r.log.replace('\r', ''), re.M)) > 5 else ['it does not hold'],
+                  env={'DREAM_MENU_AT': '1000', 'DREAM_MENU_SET': f'cheat_{key}=1'})
+    # Three fights won and one lost, with a cheat: the score that made the ranking is taken out on the title.
+    yield Job('cheat_scores', 20000, keys('a@1100 a@1500') + mash(3400, 7000, 24, 'axby') + [f'start@{f}' for f in range(11000, 19500, 300)],
+              says('the rankings are put back'), env={'DREAM_MENU_AT': '1000', 'DREAM_MENU_SET': 'cheat_one_hit=3'})
+    # The mouse: OPTION, GAME OPTION, the right arrow of TIME LIMIT twice, EXIT. Then SOUND SETTINGS, the bar of the music, and the right button.
+    yield Job('mouse', 1900, [], saved('round_time=5', 'level=2', 'bgm_level=96'), env={
+        'HNK_MOUSE': '320,436@1040 c320,436@1080 c320,180@1260 300,172@1340 c560,172@1380 c560,172@1420 c100,412@1500'})
+    # The main menu line by line; each page of Option by click, and back.
+    yield Job('mouse_menu', 1900, [], says(*(f'mouse: line {i}' for i in range(9))), env={
+        'HNK_MOUSE': ' '.join(f'320,{268 + 24 * i}@{1060 + 12 * i}' for i in range(9))})
+    yield Job('mouse_root', 2000, [], says(*(f'mouse: line {i}' for i in range(6))), env={
+        'HNK_MOUSE': 'c320,436@1060 ' + ' '.join(f'320,{180 + 40 * i}@{1260 + 20 * i}' for i in range(6))})
+    # KEY CONFIG: TYPE of player 2 turned twice. The ranking: cleared only by YES, which is not chosen by itself.
+    yield Job('mouse_keys', 2000, [], saved('p2_type=2'), env={
+        'HNK_MOUSE': 'c320,436@1060 c320,220@1260 c400,118@1340 c400,118@1380 r0,0@1440'})
+    ranks = 'c320,436@1060 c320,260@1260 c120,446@1380 121,447@1382 122,447@1384 '
+    yield Job('mouse_rank', 2000, [], lambda r: [] if cleared(r) else ['the ranking was cleared'], files={'survival_ranking.txt': table}, env={'HNK_MOUSE': ranks + 'c370,446@1420'})
+    yield Job('mouse_clear', 2000, [], cleared, files={'survival_ranking.txt': table}, env={'HNK_MOUSE': ranks + 'c305,446@1420'})
+    # QUIT with the mouse still moving as the question appears: NO stays chosen, and YES can be reached with the buttons.
+    yield Job('mouse_quit', 2200, keys('left@1300 a@1340'), says('stop: '), env={
+        'HNK_MOUSE': 'c320,460@1060 321,460@1062 322,460@1064 323,460@1066'})
+    # A click at the character select, where the mouse does nothing, is not for the menu after it: that would open the next one.
+    yield Job('mouse_late', 2100, keys('down@1000 down@1040 a@1080 p2down@1460 start@1540'), ends_with(SELECT, TITLE), env={'HNK_MOUSE': 'c320,268@1500'})
+    # The album: three down by a click, two more with the wheel, then what is in the middle, and out of both.
+    yield Job('mouse_album', 2200, [], both(ends_with(TITLE), says('mouse: line 3 clicked', 'mouse: line 0 clicked')), options='history_open=1\n',
+              files={'history.txt': '20 0 0 ' + '0' * 77 + '\n'}, env={
+                  'HNK_MOUSE': 'c320,412@1060 c320,420@1400 w0,-2@1440 c320,240@1480 c320,240@1600 r0,0@1750'})
+    # A code has eight letters, whatever is typed. Only an address is longer.
+    code = keys('down@970 down@1000 down@1040 a@1060 down@1200 a@1240')
+    for name, typed, kept in (('long', 'krmt-bxavabcd', 'KRMTBXAV'), ('odd', 'jqzKRMTB XAV1234', 'KRMTBXAV'), ('digits', '123456789012', '12345678'),
+                              ('address', '192.168.100.200:7998', '192.168.100.200:7998')):
+        yield Job('code_' + name, 1500, code, lambda r, kept=kept: [] if f'typed: {kept}' in [line.strip() for line in r.lines] else [f'not {kept}: {r.starting("typed")}'], env={'HNK_TYPE': typed})
+    # The pages of VS ONLINE: each line, TYPE A CODE, back, and out.
+    yield Job('mouse_online', 1900, [], both(ends_with(TITLE), says(*(f'mouse: line {i}' for i in range(3)), 'mouse: line 1 clicked', 'mouse: line -1 back')), env={
+        'HNK_MOUSE': 'c320,340@1060 100,130@1200 100,170@1220 100,210@1240 c100,170@1260 r0,0@1340 c100,250@1420'})
+    yield Job('mouse_bar', 1900, [], saved('bgm_level=32'), env={
+        'HNK_MOUSE': 'c320,436@1080 c320,340@1260 c424,132@1340 r0,0@1420 r0,0@1460'})
     yield from own_buttons()
 
 
@@ -165,8 +210,16 @@ def own_buttons():
     # The top button takes P from the left one. On S, the left shoulder changes places with the right one.
     yield Job('keys_swap', 1900, page + seq(1360, 'down down down down down') + keys('start@1700'),
               set_to(p1_buttons='1 0 2 3 10 5 4 11'), env={**pad, 'HNK_PADS': '0tri@35,0l1@230'})
-    yield Job('keys_2p', 1900, page + seq(1360, 'p2down p2down p2down') + keys('p2left@1500 start@1700'),
+    yield Job('keys_2p', 1900, page + seq(1360, 'p2down p2down p2down') + keys('start@1700'),
               set_to(p1_buttons=fresh, p2_buttons='2 1 0 3 4 5 10 11'), env={**pad, 'HNK_PADS': '1sq@170'})
+    # Player 1 goes over to player 2's half: a button there is player 2's, and the own half stays as it was.
+    yield Job('keys_other', 1900, page + seq(1360, 'down down down right') + keys('start@1700'),
+              set_to(p1_buttons=fresh, p2_buttons='2 1 0 3 4 5 10 11'), env={**pad, 'HNK_PADS': '0sq@190'})
+    # Select of the keyboard moves to Q, which was P: it is no longer that.
+    yield Job('keys_select', 2000, page + seq(1360, 'down ' * 14, 16) + keys('start@1800'),
+              both(set_to(p1_keys='0 14 24 12 15 18 0 0 0 0 17 16'),
+                   lambda r: [] if re.search('p1_coin = .*key:Q"', r.read('config.toml')) else ['Select is not on Q']),
+              env={'HNK_PADS': '0k20@300'}, options='p1_keys=20 14 24 12 15 18 0 0 0 0 17 16\n')
     yield Job('keys_type', 1900, page + seq(1400, 'right right') + keys('start@1700'), set_to(p1_type='2', p2_type='0'), env=pad)
     # Keys: Q (20) takes HP, then J (13) moves from P to HP, and Q goes to P.
     yield Job('keys_board', 1900, page + keys('down@1360 down@1480 start@1700'),
@@ -177,9 +230,9 @@ def own_buttons():
     yield Job('keys_reset', 1900, page + seq(1400, 'up up', 20) + keys('down@1560 a@1620'), both(
         set_to(p1_buttons=fresh, p1_type='0'), says('key config')), env={**pad, 'HNK_PADS': '0cir@120,0cro@330'},
               options='p1_buttons=11 10 5 4 3 2 1 0\np1_type=3\n')
-    # Widescreen on, then the game speed, which is on the EXTRA page.
+    # Widescreen on, then the game speed, which is on the GAME OPTION page.
     yield Job('display', 2400, OPTION + seq(1300, 'down down down a') + seq(1450, 'down down down right b b', 40)
-              + seq(1720, 'down down a down down right right b b', 40),
+              + seq(1720, 'up up up a down down down down down right right b b', 40),
               lambda r: [f'{x} was not saved' for x in ('widescreen = true', 'game_speed = 120', 'screen = 0')
                          if x not in r.read('config.toml')])
     # The setup of an unknown controller: its last page puts that player's buttons back, then leaves by itself.
@@ -268,6 +321,13 @@ def training():
         return out + seq(at + 160 + 30 * line, 'right ' * right, 30) + [f'start@{at + 190 + 30 * (line + right)}']
 
     # The round is live from about frame 3550; Start does nothing before that.
+    # The mouse on the pause menu: each line, the command list scrolled three ways, a setting of Training turned, out of each page, and the fight goes on.
+    lines = ' '.join(f'300,{150 + 32 * i}@{3850 + 10 * i}' for i in range(7))
+    yield Job('mouse_pause', 4500, start + ['start@3750'], both(ends_with(FIGHT), says(*(f'mouse: line {i}' for i in range(7)), 'line 2 clicked', 'line 3 clicked', 'line 4 clicked')), env={
+        'HNK_MOUSE': lines + ' c300,214@3960 w0,-3@3990 c600,400@4010 c200,80@4030 r0,0@4060 c300,246@4090 c500,246@4120 r0,0@4150 c300,278@4180 r0,0@4210 c300,150@4240'})
+    # KEY CONFIG over a fight, left by the right button, then EXIT.
+    yield Job('mouse_exit', 4700, start + ['start@3750'], both(ends_with(FIGHT, TITLE), says('line 1 clicked', 'line 6 clicked')), env={
+        'HNK_MOUSE': 'c300,182@3800 c400,118@3850 r0,0@3900 c300,342@3950'})
     hits, near = mash(4360, 4740, 30, 'axb'), hold('right', 4100, 4350)
     yield Job('t_open', 4750, start + near + hits, says('training hit'), every=30)
     enemy = ['start@3750'] + seq(3780, 'down down down down a', 30) + seq(3930, 'down down', 30) + ['left@3990', 'start@4050']
@@ -470,16 +530,20 @@ def soak():
 
 
 def dev():
-    """The developers' menu from EXTRA: in, every screen it offers, a fight with every debug page, and out. The sound player."""
-    line = OPTION + seq(1300, 'down down down down down a', 30) + seq(1500, 'down down down down', 30) + ['a@1640']
-    yield Job('dev_out', 2400, line + ['start@1950'], visits(0, TITLE), pictures=True)
+    """The developers' menu from the Tab key: in, every screen it offers, a fight with every debug page, and out. The sound player."""
+    line, tab = [], {'HNK_DEV_AT': '1640'}
+    yield Job('dev_out', 2400, line + ['start@1950'], visits(0, TITLE), pictures=True, env=tab)
+    # From a fight it goes by the title.
+    yield Job('dev_fight', 5200, keys('a@1000 a@1400'), lambda r: [] if r.scenes[-3:] == [FIGHT, TITLE, 0] else [f'{r.scenes}'], env={'HNK_DEV_AT': '4300'})
+    # And from a page of Option.
+    yield Job('dev_option', 2400, OPTION + ['a@1400'], visits(0), env=tab)
     for n in range(1, 21):
         empty = 2 <= n <= 5  # a name and nothing else: the menu stays
         yield Job(f'dev_{n}', 2900, line + seq(1900, 'down down down down', 25) + ['a@2010'] + seq(2050, 'down ' * n, 16) + [f'a@{2070 + 16 * n}'],
-                  visits(0) if empty else visits(0, n))
+                  visits(0) if empty else visits(0, n), env=tab)
     turns = [f'coin@{2400 + 30 * i}' for i in range(38)]
     yield Job('dev_debug', 3700, line + ['a@1950'] + turns + ['start@3600'],
-              lambda r: [] if r.log.count('debug page') == 38 and r.scenes[-3:] == [0, FIGHT, 0] else [f'{r.log.count("debug page")} pages, {r.scenes[-4:]}'])
+              lambda r: [] if r.log.count('debug page') == 38 and r.scenes[-3:] == [0, FIGHT, 0] else [f'{r.log.count("debug page")} pages, {r.scenes[-4:]}'], env=tab)
     sounds = OPTION + seq(1300, 'down down down down a', 30) + seq(1480, 'down down down down left down', 30)
     yield Job('dev_effects', 1700 + 105 * 24, sounds + [x for i in range(105) for x in (f'a@{1690 + 24 * i}', f'right@{1702 + 24 * i}')],
               lambda r: [] if (n := len(set(r.starting('effect ')))) == 105 and 'effect 125' in r.log else [f'{n} effects'])
@@ -570,7 +634,7 @@ def states():
     load = {'DREAM_LOAD_AT': '1300'}
     yield Job('state_console', 2700, TRAINING, says('state.saved', 'state.loaded'), env={'DREAM_SAVE_AT': '2000', 'DREAM_LOAD_AT': '2300'})
     # Started as Arcade from the command line, then Console chosen in the menu, which starts the game again.
-    yield Job('choose_console', 1500, [], lambda r: [] if r.log.count('edition=0 (inactive)') == 1 and 'edition=0 playable' in r.log
+    yield Job('choose_console', 1500, [], lambda r: [] if r.log.count('edition=0 (inactive)') == 1 and re.search(r'edition=0 (?!\(inactive)', r.log)
               else ['did not come back as Console'], env={'DREAM_CHOOSE_AT': '900'}, arcade=True)
     yield Job('state_arcade', 2000, [], both(says('state.layout_failed'), silent('state.loaded')), env=load, arcade=True, before=from_console)
 

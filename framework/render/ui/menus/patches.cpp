@@ -28,6 +28,29 @@ void ImGuiOverlay::sync_patch_value(std::string_view key, int value) {
     }
 }
 
+void ImGuiOverlay::turn_patch(std::string_view key, int by) {
+    std::lock_guard lock(mutex_);
+    for (auto& item : patches_) {
+        auto& value = item.value;
+        const auto& menu = item.menu;
+        if (menu.key != key)
+            continue;
+        const int count = menu.option.last - menu.option.first + 1;
+        const int next = value - menu.option.first + by;
+        value = menu.option.first + (next % count + count) % count;
+        patches_dirty_notice_ = true;
+        save_config_toml();
+    }
+}
+
+int ImGuiOverlay::patch_choice(std::string_view key) const {
+    std::lock_guard lock(mutex_);
+    for (const auto& item : patches_)
+        if (item.menu.key == key)
+            return item.shown();
+    return 0;
+}
+
 bool ImGuiOverlay::patch_shown(const PatchMenuEntry& entry) const {
     if (!entry.needs_key)
         return true;
@@ -43,58 +66,45 @@ bool ImGuiOverlay::has_patches(PatchPage group) const {
     });
 }
 
-// Some changes ask first. True while the question is open.
-bool ImGuiOverlay::draw_restart_question(Actions& actions, float scale) {
-    if (!asked_patch_)
-        return false;
-    auto& [index, value] = *asked_patch_;
-    auto& patch = patches_[index];
-    draw_centered_text((std::string(i18n::tr(patch.menu.label)) + ": " +
-                        (patch.menu.option.labels.empty()
-                             ? std::to_string(value)
-                             : patch.menu.option.labels[static_cast<std::size_t>(value)]))
-                           .c_str(),
-                       kTitleCol);
-    draw_centered_text(i18n::tr("patch.ask_restart"), kTitleCol);
-    ImGui::Spacing();
-    if (nav().row("##restart_yes", i18n::tr("patch.yes"), scale)) {
-        patch.value = value;
-        patch.menu.running = value;
-        save_config_toml();
-        actions.restart = actions.patch_chosen = true;
-        asked_patch_.reset();
-    } else if (nav().row("##restart_no", i18n::tr("patch.no"), scale)) {
-        asked_patch_.reset();
-    }
-    return true;
-}
-
-void ImGuiOverlay::draw_patches(Actions& actions, float scale, PatchPage group) {
-    noted_patch_ = patches_.size();
+void ImGuiOverlay::draw_patches(Actions& actions, float scale, PatchPage group, bool above) {
+    if (above || group != PatchPage::Display)
+        noted_patch_ = patches_.size();
     for (std::size_t i = 0; i < patches_.size(); ++i) {
         auto& patch = patches_[i];
-        if (patch.menu.page != group || !patch_shown(patch.menu))
+        if (patch.menu.page != group || patch.menu.above != above || !patch_shown(patch.menu))
             continue;
         if (patch.menu.separator_before)
-            ImGui::Separator();
+            draw_rule(scale);
         char id[32];
         std::snprintf(id, sizeof id, "##patch_%zu", i);
-        const int shown = patch.menu.running.value_or(patch.value);
+        if (patch.menu.action) {
+            const auto row = nav().row(id, i18n::tr(patch.menu.label), scale, ">", false,
+                                       patch.value ? RowKind::Action : RowKind::Disabled);
+            if (nav().selected(id))
+                noted_patch_ = i;
+            if (row.activate) {
+                actions.live_patch.emplace(patch.menu.key, 1);
+                actions.resume = true;
+            }
+            continue;
+        }
+        const int shown = patch.shown();
         const auto next =
             option_row(id, i18n::tr(patch.menu.label), scale, patch.menu.option, shown);
         if (nav().selected(id))
             noted_patch_ = i;
         if (!next)
             continue;
-        if (patch.menu.ask_restart) {
-            if (*next != shown)
-                asked_patch_ = {i, *next};
-            continue;
-        }
         if (patch.menu.live)
             actions.live_patch.emplace(patch.menu.key, *next);
+        if (patch.menu.shared)
+            patch.value = *next;
         if (patch.menu.persistent()) {
             patch.value = *next;
+            if (patch.menu.running) {
+                patch.chosen = true;
+                actions.patch_chosen = true;
+            }
             save_config_toml();
             if (!patch.menu.live)
                 patches_dirty_notice_ = true;
@@ -114,10 +124,10 @@ void ImGuiOverlay::draw_patch_note(PatchPage group, float scale) {
 void ImGuiOverlay::draw_cheats_page(Actions& actions, float scale) {
     draw_title(i18n::tr("menu.cheats"), scale, true);
     draw_patches(actions, scale, PatchPage::Cheats);
-    ImGui::Separator();
+    draw_rule(scale);
     if (nav().row("##back3", i18n::tr("ui.back"), scale))
         page_ = parent_page(page_);
-    ImGui::Separator();
+    draw_rule(scale);
     draw_patch_note(PatchPage::Cheats, scale);
 }
 

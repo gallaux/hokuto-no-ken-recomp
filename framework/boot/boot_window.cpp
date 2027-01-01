@@ -143,7 +143,6 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
     std::atomic<bool> video_failed{false};
     std::atomic<bool> menu_open{false};
     std::atomic<bool> refresh_slots{true};
-    bool rearm_escape = false;
     bool restart = false;
     bool restart_renderer = false;
     bool lobby = false;
@@ -159,7 +158,7 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
         live.window.set_screen_mode(mode);
     // A soft reset can end the previous run while its binding dialog is waiting.
     live.window.cancel_capture();
-    live.window.set_escape_quits(true);
+    live.window.set_escape_quits(false);  // it asks first
     const auto attach_events = [&] {
         live.window.set_event_callback(
             [](const void* ev, void* user) {
@@ -233,8 +232,6 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
         else if (!open && std::exchange(menu_paused, false))
             state.paused = false;
         menu_open.store(open);
-        live.window.set_escape_quits(false);
-        rearm_escape = !open;
         video.notify();
     };
 
@@ -254,9 +251,10 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
         const bool reset = display_reset.exchange(false);
         const int filter = display_step[kFilterSetting].exchange(0),
                   wide = display_step[kWideSetting].exchange(0),
-                  speed = display_step[kSpeedSetting].exchange(0);
-        if (reset || filter || wide || speed)
-            post_actions(live.imgui.change_display(filter, wide & 1, speed, reset));
+                  speed = display_step[kSpeedSetting].exchange(0),
+                  stretch = display_step[kStretchSetting].exchange(0);
+        if (reset || filter || wide || speed || stretch)
+            post_actions(live.imgui.change_display(filter, wide & 1, speed, stretch & 1, reset));
         const auto notice = video.take_slot_notice();
         if (notice.kind != SlotNotice::None) {
             live.show_slot_notice(notice.kind, notice.number);
@@ -433,6 +431,13 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
                 hidden_window() ? display.screen : live.window.screen_mode();
             display_now[kWideSetting] = display.wide;
             display_now[kSpeedSetting] = display.speed;
+            display_now[kStretchSetting] = display.stretch;
+            for (std::size_t i = 0; i < live.shown_patches.size(); ++i) {
+                const auto key = live.shown_patches[i];
+                if (const int by = display_step[kPatchSetting + i].exchange(0))
+                    live.imgui.turn_patch(key, by);
+                display_now[kPatchSetting + i] = live.imgui.patch_choice(key);
+            }
             const unsigned wanted_keyboard = want_keyboard;
             const unsigned keyboard_changed = own_buttons ? wanted_keyboard ^ keyboard_before : 0u;
             if (own_buttons)
@@ -488,6 +493,12 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
                 std::fprintf(stderr, "menu opened at frame %llu\n", dream::wide(live.guest_frame));
                 live.imgui.reopen_menu();
                 set_menu_open(true);
+                // A line of it turned: "level=4".
+                if (const std::string_view set =
+                        std::getenv("DREAM_MENU_SET") ? std::getenv("DREAM_MENU_SET") : "";
+                    set.find('=') != set.npos)
+                    patches.request_live_change(set.substr(0, set.find('=')),
+                                                std::atoi(set.data() + set.find('=') + 1));
                 menu_until = Clock::now() + std::chrono::seconds(1);
             } else if (menu_until != Clock::time_point{} && Clock::now() > menu_until) {
                 std::fprintf(stderr, "menu closed at frame %llu\n", dream::wide(live.guest_frame));
@@ -516,21 +527,20 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
             if (!capturing && (asked || live.window.arcade_pressed(ArcadeAction::SysMenu) ||
                                live.window.pad_menu_pressed())) {
                 const bool open = !menu_open.load();
-                live.imgui.set_own_buttons(own_buttons);
                 if (open)
                     live.imgui.reopen_menu();
                 if (asked)
                     live.imgui.show_controls();
                 set_menu_open(open);
+            } else if (!menu_open.load() && !capturing && !online.typing &&
+                       live.window.pressed(Control::Back)) {
+                live.imgui.ask_quit();
+                set_menu_open(true);
             } else if (menu_open.load() && !capturing && live.window.pressed(Control::Back)) {
                 if (!live.imgui.handle_back())
                     set_menu_open(false);
                 else
                     video.notify();
-            }
-            if (rearm_escape && !live.window.held(Control::Back)) {
-                rearm_escape = false;
-                live.window.set_escape_quits(true);
             }
 
             if (!capturing) {

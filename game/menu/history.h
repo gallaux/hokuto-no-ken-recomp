@@ -22,6 +22,7 @@ inline constexpr std::array<Battle, 19> kBattles{{
 }};
 
 // One frame of the album, drawn over the title. False once the player leaves it.
+bool take_album_drawn();  // whether it was since the last call
 bool history_screen(const engine::Ctx& c, engine::Memory& m, int by, std::uint32_t keys,
                     std::uint32_t held);
 void start_history_battle(engine::Memory& m);  // on the way out of the title: fighters and stage

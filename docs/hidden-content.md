@@ -95,7 +95,7 @@ No cut fighter was found. Not searched: which voices and effects are never heard
 
 ## Seeing it
 
-**OPTION > EXTRA > DEV MENU** opens the developers' menu. Start goes back to the title. In a fight started from it, Select turns the pages of the debug
+**Tab > EXTRA > DEV MENU** opens the developers' menu, from the title or from a fight, which ends. Start goes back to the title. In a fight started from it, Select turns the pages of the debug
 menu, and Start goes back. This port leaves out the three pages that crash, one that only goes back to the menu, and the four empty screens. DISPLAY in Training
 shows the boxes of the Collision page. The sound test lives on in **SOUND SETTINGS**: after the fighters, PLAY VOICE has the announcer's 8 lines and the 105 shared sound effects. The arcade
 counts 126, but 21 of them are silent.

@@ -43,7 +43,7 @@ struct MenuTest {
                 ++lobby_actions;
             if (act.open_lobby || act.quit || act.resume || act.restart || act.arcade_setting ||
                 act.bindings_changed || act.video_filter || act.presentation_changed ||
-                act.select_slot || act.live_patch)
+                act.select_slot || act.live_patch || act.patch_chosen)
                 result = act;
         }
     }
@@ -63,7 +63,6 @@ struct MenuTest {
     Page page() const { return ui.page_; }
     bool choosing() const { return ui.choices_.has_value(); }
     int patch_value(std::size_t index) const { return ui.patches_.at(index).value; }
-    bool asking() const { return ui.asked_patch_.has_value(); }
     bool restart_notice() const { return ui.patches_dirty_notice_; }
     int player() const { return ui.player_tab_; }
     void reopen() {
@@ -74,11 +73,17 @@ struct MenuTest {
     void open(Page wanted) {
         REQUIRE(page() == Page::Main);
         const bool match = ui.match_mode_, sound = ui.audio_menu_ != AudioMenu::Hidden;
-        const int lines = wanted == Page::Game    ? 1
-                          : wanted == Page::Input ? 2 - match
-                          : wanted == Page::Video ? 3 - match
-                          : wanted == Page::Audio ? 4 - match
-                                                  : 4 + sound + ui.lobby_available_;  // states
+        int lines = 1;  // under "return to the game"
+        for (const auto& [line, there] :
+             {std::pair{Page::Game, !match}, std::pair{Page::Input, true},
+              std::pair{Page::Video, true}, std::pair{Page::Audio, sound},
+              std::pair{Page::Extra, !match}}) {
+            if (line == wanted)
+                break;
+            lines += there;
+        }
+        if (wanted == Page::States)
+            lines += ui.lobby_available_;
         key(ImGuiKey_Home);
         for (int i = 0; i < lines; ++i) key(ImGuiKey_DownArrow);
         key(ImGuiKey_Enter);
@@ -109,6 +114,86 @@ TEST_CASE_FIXTURE(MenuTest, "menu wraps, jumps and restores the parent selection
     CHECK(result.resume);
 }
 
+TEST_CASE_FIXTURE(MenuTest, "quitting asks, with no as the answer at hand") {
+    open(Page::Video);
+    for (int round = 0; round < 2; ++round) {
+        ui.ask_quit();
+        frames();
+        key(ImGuiKey_Enter);
+        CHECK(result.resume);
+        CHECK_FALSE(result.quit);
+        key(ImGuiKey_DownArrow);
+        key(ImGuiKey_Enter);
+        CHECK(result.quit);
+    }
+    CHECK_FALSE(ui.handle_back());  // the same key again takes it away
+    CHECK(page() == Page::Main);
+    ui.ask_quit();
+    reopen();
+    CHECK(page() == Page::Main);
+}
+
+TEST_CASE_FIXTURE(MenuTest, "the attack buttons of a game are changed with the others") {
+    using Overlay = ImGuiOverlay;
+    std::array<Overlay::OwnButtons, 2> buttons;
+    for (auto& b : buttons) b.pad = {0, 1, 2, 3, 4, 5, 10, 11};
+    buttons[0].keys = {4, 5};  // A and B
+    buttons[1].keys = {6};     // C
+    SUBCASE("a button changes places with the one that had the line") {
+        Overlay::change(buttons, {0, 1, 0, true});
+        CHECK(buttons[0].pad[0] == 1);
+        CHECK(buttons[0].pad[1] == 0);
+        CHECK(buttons[1].pad[0] == 0);
+    }
+    SUBCASE("a key is taken from the other player, and can be cleared") {
+        Overlay::change(buttons, {0, 1, 4, false});
+        CHECK(buttons[0].keys[0] == 5);
+        CHECK(buttons[0].keys[1] == 4);
+        Overlay::change(buttons, {0, 0, 6, false});
+        CHECK(buttons[0].keys[0] == 6);
+        CHECK(buttons[1].keys[0] == 0);
+        Overlay::change(buttons, {0, 0, 0, false});
+        CHECK(buttons[0].keys[0] == 0);
+    }
+    SUBCASE("on the page they come first, and the pages of the arcade's combinations are gone") {
+        static constexpr std::array<const char*, Overlay::kOwnLines> kNames{
+            "P", "HP", "K", "HK", "S", "T", "1", "2", "3", "4", "5", "6"};
+        ui.set_own_buttons(true);
+        ui.sync_own_buttons(kNames, buttons);
+        open(Page::Input);
+        key(ImGuiKey_DownArrow);
+        key(ImGuiKey_Enter);
+        REQUIRE(page() == Page::SystemInput);
+        back();
+        key(ImGuiKey_UpArrow);
+        key(ImGuiKey_Enter);
+        REQUIRE(page() == Page::GameInput);
+        for (int i = 0; i < 3; ++i) key(ImGuiKey_DownArrow);  // over player and device, to HP
+        key(ImGuiKey_Enter);
+        REQUIRE(ui.capture_pending());
+        ui.finish_capture({BindSource::Key, "W"}, false);  // up: it has a use
+        frames();
+        CHECK(ui.take_own_changes().empty());
+        key(ImGuiKey_Enter);
+        ui.finish_capture({BindSource::Key, "Q"}, false);
+        frames();
+        auto asked = ui.take_own_changes();
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0].line == 1);
+        CHECK(asked[0].button == 20);
+        key(ImGuiKey_Delete);
+        asked = ui.take_own_changes();
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0].button == 0);
+        key(ImGuiKey_End);
+        key(ImGuiKey_UpArrow);
+        key(ImGuiKey_Enter);
+        asked = ui.take_own_changes();
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0].line == -1);
+    }
+}
+
 TEST_CASE_FIXTURE(MenuTest, "every setting is on the page it belongs to") {
     ui.set_lobby_available(true);
     ui.set_audio_menu(AudioMenu::Groups);
@@ -119,13 +204,35 @@ TEST_CASE_FIXTURE(MenuTest, "every setting is on the page it belongs to") {
     PatchMenuEntry hidden{"hidden", "Hidden", "only with the other one", off};
     hidden.needs_key = "ordinary";
     hidden.needs_value = 1;
+    PatchMenuEntry rule{"rule", "Rule", "kept by the game", MenuOption::number(1, 5, 1, 2), true};
+    rule.page = PatchPage::Game;
+    rule.shared = true;
+    PatchMenuEntry first{"first", "First", "over the others", off, true};
+    first.page = PatchPage::Display;
+    first.shared = first.above = true;
+    PatchMenuEntry deed{"deed", "Deed", "something to do", off, true};
+    deed.action = true;
     ui.set_game_menu("Test", {{"ordinary", "Ordinary", "restart", off},
                               hidden,
                               {"art", "Art", "art", off, false, {}, PatchPage::Display},
                               {"music", "Music", "music", off, false, {}, PatchPage::Sound},
-                              {"flag", "Flag", "flag", off, true, {}, PatchPage::Cheats}});
+                              {"flag", "Flag", "flag", off, true, {}, PatchPage::Cheats},
+                              rule,
+                              first,
+                              deed});
     reopen();
     open(Page::Game);
+    key(ImGuiKey_RightArrow);
+    REQUIRE(result.live_patch);
+    CHECK(result.live_patch->first == "rule");
+    CHECK(result.live_patch->second == 3);
+    CHECK(patch_value(5) == 3);  // seen before the game has run on
+    CHECK_FALSE(restart_notice());
+    key(ImGuiKey_DownArrow);
+    key(ImGuiKey_RightArrow);
+    CHECK(ui.game_speed() == 110);
+    back();
+    open(Page::Extra);
     key(ImGuiKey_RightArrow);
     CHECK(patch_value(0) == 1);
     key(ImGuiKey_DownArrow);  // what depends on it is there now
@@ -134,16 +241,24 @@ TEST_CASE_FIXTURE(MenuTest, "every setting is on the page it belongs to") {
     key(ImGuiKey_Home);
     key(ImGuiKey_LeftArrow);
     CHECK(patch_value(0) == 0);
+    key(ImGuiKey_DownArrow);  // over what cannot be done now
+    key(ImGuiKey_Enter);
+    REQUIRE(page() == Page::Arcade);
+    back();
+    ui.sync_patch_value("deed", 1);
+    key(ImGuiKey_Home);
     key(ImGuiKey_DownArrow);
-    key(ImGuiKey_RightArrow);
-    CHECK(ui.game_speed() == 110);
+    key(ImGuiKey_Enter);
+    REQUIRE(result.live_patch);
+    CHECK(result.live_patch->first == "deed");
+    CHECK(result.resume);
     for (const auto child : {Page::Arcade, Page::Cheats}) {
         key(ImGuiKey_DownArrow);
         key(ImGuiKey_Enter);
         REQUIRE(page() == child);
         key(ImGuiKey_End);
         key(ImGuiKey_Enter);
-        REQUIRE(page() == Page::Game);
+        REQUIRE(page() == Page::Extra);
     }
     back();
     open(Page::Audio);
@@ -153,6 +268,11 @@ TEST_CASE_FIXTURE(MenuTest, "every setting is on the page it belongs to") {
     CHECK(patch_value(3) == 1);
     back();
     open(Page::Video);
+    key(ImGuiKey_RightArrow);
+    REQUIRE(result.live_patch);
+    CHECK(result.live_patch->first == "first");
+    key(ImGuiKey_End);
+    key(ImGuiKey_UpArrow);
     key(ImGuiKey_Enter);
     REQUIRE(choosing());  // Interface language.
     back();
@@ -172,7 +292,7 @@ TEST_CASE_FIXTURE(MenuTest, "LAN entry is opt-in and sits directly above save st
     back();
     key(ImGuiKey_UpArrow);
     key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Video);  // the line above, without sound
+    REQUIRE(page() == Page::Extra);  // the line above
     CHECK_FALSE(result.open_lobby);
     back();
 
@@ -242,7 +362,6 @@ TEST_CASE_FIXTURE(MenuTest, "save-state selection wraps without loading or repea
 
 TEST_CASE_FIXTURE(MenuTest, "Tab retains the filter row and discrete options do not repeat") {
     open(Page::Video);
-    key(ImGuiKey_DownArrow);  // the language is first
     if constexpr (kBackends.size() > 1)
         key(ImGuiKey_DownArrow);  // Skip the read-only active renderer.
     reopen();
@@ -302,10 +421,11 @@ TEST_CASE_FIXTURE(MenuTest, "LAN settings stay local and match menus have no boa
     CHECK(ui.presentation().stretch);
     CHECK(ui.audio_levels().voice == 55);
     open(Page::Video);
+    key(ImGuiKey_End);
+    key(ImGuiKey_UpArrow);
     key(ImGuiKey_Enter);
     REQUIRE(choosing());  // Interface language
     back();
-    key(ImGuiKey_End);
     for (int i = 0; i < 3; ++i) key(ImGuiKey_UpArrow);  // over stretch and widescreen
     key(ImGuiKey_LeftArrow);
     CHECK_FALSE(ui.presentation().crop.available());
@@ -378,7 +498,7 @@ TEST_CASE_FIXTURE(MenuTest, "the port selects the crop range and owns its prefer
     CHECK_FALSE(ui.presentation().crop.available());
     open(Page::Video);
     key(ImGuiKey_End);
-    for (int i = 0; i < 3; ++i) key(ImGuiKey_UpArrow);  // over stretch and widescreen
+    for (int i = 0; i < 4; ++i) key(ImGuiKey_UpArrow);  // over language, stretch and widescreen
     key(ImGuiKey_RightArrow);
     CHECK(result.presentation_changed);
     CHECK(ui.presentation().visible_height() == 432);
@@ -404,6 +524,7 @@ TEST_CASE_FIXTURE(MenuTest, "stretch changes live, persists and stays independen
     ui.set_crop_locked(true);
     open(Page::Video);
     key(ImGuiKey_End);
+    key(ImGuiKey_UpArrow);
     key(ImGuiKey_UpArrow);  // Stretch, even when the crop row is locked.
     key(ImGuiKey_RightArrow, 60);
     CHECK(result.presentation_changed);
@@ -528,8 +649,7 @@ TEST_CASE_FIXTURE(MenuTest, "only numeric settings repeat and Enter leaves numbe
     const std::array values{ArcadeSettingState{3}, ArcadeSettingState{0}};
     ui.sync_arcade_settings(values);
     frames();
-    open(Page::Game);
-    key(ImGuiKey_DownArrow);  // under the speed
+    open(Page::Extra);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Arcade);
     key(ImGuiKey_Enter);
@@ -585,8 +705,7 @@ TEST_CASE_FIXTURE(MenuTest, "explicit arcade options preserve the operator reque
     ui.sync_arcade_settings(
         std::array{ArcadeSettingState{15}, ArcadeSettingState{0}, ArcadeSettingState{1}});
     frames();
-    open(Page::Game);
-    key(ImGuiKey_DownArrow);  // under the speed
+    open(Page::Extra);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Arcade);
     key(ImGuiKey_RightArrow);
@@ -636,45 +755,31 @@ TEST_CASE_FIXTURE(MenuTest, "audio settings are opt-in for offline and match men
     }
 }
 
-TEST_CASE_FIXTURE(MenuTest,
-                  "a change that needs a restart asks first, and is forgotten if refused") {
+TEST_CASE_FIXTURE(MenuTest, "what a run uses stays, and what is chosen waits for the next one") {
     static constexpr std::array<const char*, 2> kNames{"One", "Two"};
     PatchMenuEntry entry{"edition", "Edition", "", MenuOption::choice(kNames)};
-    entry.ask_restart = true;
-    ui.set_game_menu("Test", {entry});
-    open(Page::Game);
-    key(ImGuiKey_RightArrow);
-    REQUIRE(asking());
-    CHECK(patch_value(0) == 0);
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);  // No
-    CHECK_FALSE(asking());
-    CHECK_FALSE(result.restart);
-    CHECK(patch_value(0) == 0);
-    key(ImGuiKey_Home);
-    key(ImGuiKey_RightArrow);
-    REQUIRE(asking());
-    back();
-    CHECK_FALSE(asking());
-    CHECK(page() == Page::Game);
-    key(ImGuiKey_Home);
-    key(ImGuiKey_RightArrow);
-    key(ImGuiKey_Home);
-    key(ImGuiKey_Enter);  // Yes
-    CHECK(result.restart);
-    CHECK(result.patch_chosen);
-    CHECK(patch_value(0) == 1);
-
-    // A command line had chosen Two while One is saved: the way back to One asks as well.
-    entry.running = 1;
-    ui.set_game_menu("Test", {entry});
-    key(ImGuiKey_Home);
-    key(ImGuiKey_LeftArrow);
-    REQUIRE(asking());
-    key(ImGuiKey_Home);
-    key(ImGuiKey_Enter);
-    CHECK(result.patch_chosen);
-    CHECK(patch_value(0) == 0);
+    PatchMenuEntry of_one{"more", "More", "", MenuOption::toggle(false)};
+    of_one.needs_key = "edition";
+    // A command line had chosen Two while One is saved.
+    for (const int running : {0, 1}) {
+        entry.running = running;
+        ui.set_game_menu("Test", {entry, of_one});
+        reopen();
+        if (page() == Page::Main)
+            open(Page::Extra);
+        CHECK(ui.patch_choice("edition") == running);
+        key(ImGuiKey_Home);
+        key(ImGuiKey_RightArrow);
+        CHECK(ui.patch_choice("edition") == 1 - running);
+        CHECK(patch_value(0) == 1 - running);
+        CHECK(result.patch_chosen);
+        CHECK_FALSE(result.restart);
+        CHECK(restart_notice());
+        // The lines stay those of the edition that runs.
+        key(ImGuiKey_DownArrow);
+        key(ImGuiKey_RightArrow);
+        CHECK(patch_value(1) == (running == 0));
+    }
 }
 
 TEST_CASE_FIXTURE(MenuTest, "an adapter without groups or sprites retains inactive preferences") {
@@ -692,7 +797,7 @@ TEST_CASE_FIXTURE(MenuTest, "an adapter without groups or sprites retains inacti
     CHECK(ui.audio_levels() == AudioLevels{90});
     open(Page::Video);
     key(ImGuiKey_End);
-    key(ImGuiKey_UpArrow);  // stretch
+    for (int i = 0; i < 2; ++i) key(ImGuiKey_UpArrow);  // stretch, over the language
     key(ImGuiKey_RightArrow);
     CHECK_FALSE(ui.presentation().crop.available());
     CHECK(ui.presentation().stretch);
@@ -724,8 +829,7 @@ TEST_CASE_FIXTURE(MenuTest, "a cheat alone exposes no empty arcade page") {
     ui.set_game_menu(
         "Test", {{"flag", "Flag", "", MenuOption::toggle(false), true, {}, PatchPage::Cheats}});
     frames();
-    open(Page::Game);
-    key(ImGuiKey_DownArrow);
+    open(Page::Extra);
     key(ImGuiKey_Enter);
     CHECK(page() == Page::Cheats);
 }
@@ -743,12 +847,7 @@ TEST_CASE_FIXTURE(MenuTest, "cheats have a separate persistent live page with in
     ui.set_game_menu("Test", entries);
     ui.set_config_path(name);
     frames();
-    open(Page::Game);
-    key(ImGuiKey_DownArrow);  // the game's speed
-    CHECK(ui.game_speed() == 100);
-    key(ImGuiKey_RightArrow);
-    CHECK(ui.game_speed() == 110);
-    key(ImGuiKey_LeftArrow);
+    open(Page::Extra);
     key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Cheats);
@@ -768,7 +867,7 @@ TEST_CASE_FIXTURE(MenuTest, "cheats have a separate persistent live page with in
     CHECK(result.live_patch->second == 1);
     CHECK_FALSE(restart_notice());
     back();
-    REQUIRE(page() == Page::Game);
+    REQUIRE(page() == Page::Extra);
     ui.set_game_menu("Test", entries);
     ui.set_config_path(name);
     CHECK(patch_value(0) == 0);
@@ -794,7 +893,7 @@ TEST_CASE_FIXTURE(MenuTest,
     ui.set_config_path(name);
     REQUIRE(patch_value(1) == 0);
     REQUIRE(patch_value(2) == 0);
-    open(Page::Game);
+    open(Page::Extra);
 
     key(ImGuiKey_LeftArrow, 60);
     REQUIRE(result.live_patch);

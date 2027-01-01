@@ -43,6 +43,8 @@ bool WindowRun::open(const BootProfile& profile) {
         candidate->imgui.set_lobby_available(static_cast<bool>(session.open_lobby));
         candidate->imgui.set_game_menu(game.title, patches.menu_entries());
         candidate->imgui.set_theme(game.menu_theme);
+        candidate->shown_patches = game.shown_patches;
+        candidate->button_names = game.button_names;
         candidate->imgui.set_crop(game.crop);
         candidate->imgui.set_audio_menu(game.audio_menu());
         if (game.enable_sprite_tags && game.capture_sprite_tags && game.sprite_layout &&

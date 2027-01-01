@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <numeric>
 
@@ -84,8 +85,22 @@ struct PresentationOptions {
         if (stretch)
             return {0, 0, width, height};
         if (wide)
-            return fit_presentation(width, height, 16 * visible_height(guest_height), 9 * guest_height);
+            return fit_presentation(width, height, 16 * visible_height(guest_height),
+                                    9 * guest_height);
         return fit_presentation(width, height, guest_width, visible_height(guest_height));
+    }
+
+    // Where a place in the window, from 0 to 1, is in the guest's picture of 640x480. What a wide
+    // picture has beside it is below 0 and above 640.
+    constexpr std::array<float, 2> guest_place(float x, float y, std::uint32_t width,
+                                               std::uint32_t height) const noexcept {
+        const auto shown = viewport(width, height);
+        const float across = (x * static_cast<float>(width) - static_cast<float>(shown.x)) /
+                             static_cast<float>(std::max(shown.width, 1u));
+        const float down = (y * static_cast<float>(height) - static_cast<float>(shown.y)) /
+                           static_cast<float>(std::max(shown.height, 1u));
+        return {320 + (across - 0.5f) * (wide ? 480.0f * 16 / 9 : 640.0f),
+                (crop.top_uv() + down * crop.uv_span()) * 480};
     }
 };
 
