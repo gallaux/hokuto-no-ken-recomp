@@ -46,6 +46,8 @@ game/suggested.toml
 # Build & release output
 build/
 build-*/
+/sdl/
+/start.log
 dist/
 out/
 cmake-build-*/

@@ -1,0 +1,87 @@
+# The game is never here, so it cannot be built or played here. What can be checked without it: that nothing of it is in the
+# repository, and that everything compiles, links, passes its tests and starts on each system, around a stand-in that does
+# nothing (tools/hnk/stub.py).
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SDL: 3.4.22
+  OPTIONS: -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_RENDERER=ON -DDREAM_NETPLAY=ON -DDREAM_BUILD_TESTS=ON -DDREAM_RUNTIME_INTERPRETER=ON
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - run: python tools/hnk/check_clean.py --no-game
+
+  windows:
+    needs: clean
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: SDL3
+        shell: bash
+        run: |
+          curl -fsSL -o sdl.zip "https://github.com/libsdl-org/SDL/releases/download/release-$SDL/SDL3-devel-$SDL-VC.zip"
+          7z x -y -osdl sdl.zip > /dev/null
+      - run: python tools/hnk/stub.py
+      - name: Build and test
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build %OPTIONS% "-DSDL3_DIR=%CD:\=/%/sdl/SDL3-%SDL%/cmake" || exit /b 1
+          cmake --build build --parallel 4 || exit /b 1
+          ctest --test-dir build --output-on-failure -j 4 --timeout 300
+
+  unix:
+    name: ${{ matrix.name }}
+    needs: clean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, on: ubuntu-24.04 }
+          - { name: mac, on: macos-latest }
+          - { name: mac-intel, on: macos-15-intel }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: What SDL3 is built with
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ninja-build libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev xvfb libgl1-mesa-dri
+      - name: Ninja
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - name: SDL3
+        run: sh packaging/sdl.sh "$PWD/sdl"
+      - run: python tools/hnk/stub.py
+      - run: cmake -S . -B build $OPTIONS -DCMAKE_PREFIX_PATH="$PWD/sdl"
+      - run: cmake --build build --parallel 4 -- -k 0
+      - run: ctest --test-dir build --output-on-failure -j 3 --timeout 300
+      - name: Start it
+        run: |
+          start="build/game/hnk_boot --config game/game.toml --window --no-audio --unthrottled --max-frames 600"
+          if [ "$RUNNER_OS" = Linux ]; then start="xvfb-run -a $start"; fi
+          DREAM_HIDDEN=1 $start 2>&1 | tee start.log | head -40
+          grep -q "renderer: OpenGL 3.3" start.log && grep -q "stop: frame limit" start.log
