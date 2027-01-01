@@ -51,7 +51,6 @@ on both and stays.
 | English words under the logo | left of its middle | under its middle. The Japanese ones are where the PS2 has them |
 | START at the character select | nothing, or Ken-Oh on Raoh | also goes back to the menu, while nobody is on Raoh |
 | Character select in widescreen | | the black bar, the red stripes and the rail go on to both edges. The two players' boxes, open at the side of the old picture, are closed there with their own slanted end. Raoh, and Shin and Juda when a player is alone, stand further out, to reach the edge |
-| Title in widescreen | | the sky goes on at both sides, mixed from other parts of itself |
 | Rain at the heliport in widescreen | | falls over the whole width |
 | Brick walls of the introductions, steel plates of the History album in widescreen | | go on to both edges |
 | Sand behind the introductions in widescreen | | goes on at both sides, bent so that it does not look like a mirror |
