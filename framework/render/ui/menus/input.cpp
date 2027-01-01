@@ -53,7 +53,7 @@ std::string button_sign(const Binding& b, const input::DeviceInfo* device) {
     if (at == kOwnCodes.end() || device->learnt)
         return {};
     const auto guide = device->labels.find("guide");
-    const std::string_view maker = guide == device->labels.end() ? "" : guide->second;
+    const auto maker = guide == device->labels.end() ? std::string{} : guide->second;
     const std::size_t kind = maker == "PS" ? 1 : maker == "Home" ? 2 : 0;
     return sign(kButtonSigns + 8 * kind + static_cast<std::size_t>(at - kOwnCodes.begin()));
 }
