@@ -41,9 +41,8 @@ ImGuiOverlay::Page ImGuiOverlay::parent_page(Page page) {
         case Page::ComboDetail:
             return Page::ComboList;
         case Page::Arcade:
-        case Page::Patches:
         case Page::Cheats:
-            return Page::More;
+            return Page::Game;
         default:
             return Page::Main;
     }
@@ -88,76 +87,58 @@ void ImGuiOverlay::reopen_menu() {
 }
 
 void ImGuiOverlay::draw_main_page(Actions& actions, float scale) {
-    draw_centered_text(title_.c_str(), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(title_.c_str(), scale);
 
-    if (nav().row("##input", dream::i18n::tr("menu.input"), scale, ">")) {
+    if (nav().row("##resume", i18n::tr(match_mode_ ? "menu.resume_match" : "menu.resume"), scale))
+        actions.resume = true;
+    ImGui::Separator();
+
+    // As the game's own Option screen has them.
+    if (!match_mode_ && nav().row("##game", i18n::tr("menu.game"), scale, ">"))
+        page_ = Page::Game;
+    if (nav().row("##input", i18n::tr("menu.input"), scale, ">"))
         page_ = Page::Input;
-    }
-    if (nav().row("##video", dream::i18n::tr("menu.video"), scale, ">"))
+    if (nav().row("##video", i18n::tr("menu.video"), scale, ">"))
         page_ = Page::Video;
     if (audio_menu_ != AudioMenu::Hidden &&
-        nav().row("##audio", dream::i18n::tr("menu.audio"), scale, ">"))
+        nav().row("##audio", i18n::tr("menu.audio"), scale, ">"))
         page_ = Page::Audio;
-    if (match_mode_)
-        draw_language_row(actions, scale);
-    else if (nav().row("##more", i18n::tr("menu.more"), scale, ">"))
-        page_ = Page::More;
-
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 
-    if (match_mode_) {
-        if (nav().row("##resume", i18n::tr("menu.resume_match"), scale))
-            actions.resume = true;
-    } else {
+    if (!match_mode_) {
         if (lobby_available_ && nav().row("##lan", i18n::tr("menu.lan"), scale, ">"))
             actions.open_lobby = true;
         if (nav().row("##states", i18n::tr("menu.states"), scale, ">"))
             page_ = Page::States;
-
-        ImGui::Spacing();
         ImGui::Separator();
-        ImGui::Spacing();
         if (nav().row("##restart", i18n::tr("menu.restart"), scale))
             actions.restart = true;
     }
     if (nav().row("##exit", i18n::tr(match_mode_ ? "menu.leave_match" : "menu.exit"), scale))
         actions.quit = true;
 
-    ImGui::Spacing();
     ImGui::Separator();
     draw_centered_text(i18n::tr("menu.main_hint"), kHintCol);
 }
 
-void ImGuiOverlay::draw_more_page(Actions& actions, float scale) {
-    draw_centered_text(i18n::tr("menu.more"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
-
+// What changes the game itself.
+void ImGuiOverlay::draw_game_page(Actions& actions, float scale) {
+    draw_title(i18n::tr("menu.game"), scale);
+    if (draw_restart_question(actions, scale))
+        return;
+    draw_patches(actions, scale, PatchPage::Game);
+    draw_game_speed(scale);
     if (!arcade_settings_.empty() &&
         nav().row("##arcade_settings", i18n::tr("menu.arcade_settings"), scale, ">"))
         page_ = Page::Arcade;
-    const auto has_page = [&](PatchPage page) {
-        return std::ranges::any_of(patches_,
-                                   [page](const auto& item) { return item.menu.page == page; });
-    };
-    if (has_page(PatchPage::Patches) &&
-        nav().row("##patches", i18n::tr("menu.patches"), scale, ">")) {
-        if (!config_path_.empty())
-            load_patches_from_file(config_path_);
-        page_ = Page::Patches;
-    }
-    if (has_page(PatchPage::Cheats) && nav().row("##cheats", i18n::tr("menu.cheats"), scale, ">"))
+    if (has_patches(PatchPage::Cheats) &&
+        nav().row("##cheats", i18n::tr("menu.cheats"), scale, ">"))
         page_ = Page::Cheats;
-
-    ImGui::Separator();
-    draw_language_row(actions, scale);
     ImGui::Separator();
     if (nav().row("##back", i18n::tr("ui.back"), scale))
         page_ = parent_page(page_);
+    ImGui::Separator();
+    draw_patch_note(PatchPage::Game, scale);
 }
 
 void ImGuiOverlay::draw_language_row(Actions& actions, float scale) {
@@ -188,8 +169,9 @@ void ImGuiOverlay::sync_slots(unsigned current, const std::array<std::string, 9>
 }
 
 void ImGuiOverlay::draw_states_page(Actions& actions, float scale) {
-    draw_centered_text(dream::i18n::tr("menu.states"), kTitleCol);
-    ImGui::Separator();
+    draw_title(dream::i18n::tr("menu.states"), scale);
+    if (menu_skin)
+        scale *= 0.88f;  // all nine at once
 
     std::vector<std::string> slots;
     for (unsigned i = 1; i <= slot_labels_.size(); ++i) slots.push_back(std::to_string(i));
@@ -224,6 +206,49 @@ void ImGuiOverlay::draw_states_page(Actions& actions, float scale) {
     draw_centered_text(dream::i18n::tr("state.hint"), kHintCol);
 }
 
+namespace {
+constexpr float kPageWide = 584, kPageTop = 106;
+}
+
+MenuHeading ImGuiOverlay::heading() const {
+    switch (page_) {
+        case Page::Main:
+            return MenuHeading::Main;
+        case Page::Video:
+            return MenuHeading::Display;
+        case Page::Audio:
+            return MenuHeading::Sound;
+        case Page::States:
+            return MenuHeading::States;
+        case Page::Game:
+        case Page::Arcade:
+        case Page::Cheats:
+            return MenuHeading::Game;
+        default:
+            return MenuHeading::Controls;
+    }
+}
+
+// Places as on the PS2's Option pages. The game stays visible, to see what a setting does.
+void ImGuiOverlay::draw_backdrop(float scale) const {
+    const auto size = ImGui::GetIO().DisplaySize;
+    const auto texture = ImGui::GetIO().Fonts->TexID;
+    const float top = (size.y - 480 * scale) / 2;
+    auto* draw = ImGui::GetBackgroundDrawList();
+    draw->AddRectFilled(ImVec2(0, 0), size, IM_COL32(6, 3, 3, 205));
+    const auto& bar = menu_skin.bar;
+    draw->AddRectFilled(ImVec2(0, top + 36 * scale), ImVec2(size.x, top + (34 + bar.h) * scale),
+                        IM_COL32(0, 0, 0, 150));
+    draw->AddImage(texture, ImVec2(0, top + 35 * scale), ImVec2(size.x, top + (35 + bar.h) * scale),
+                   ImVec2(bar.u0, bar.v0), ImVec2(bar.u1, bar.v1));
+    const auto& name = menu_skin.headings[static_cast<std::size_t>(heading())];
+    if (name.w <= 0)
+        return;
+    const float left = std::max(0.0f, (size.x - 600 * scale) / 2), y = top + 45 * scale;
+    draw->AddImage(texture, ImVec2(left, y), ImVec2(left + name.w * scale, y + name.h * scale),
+                   ImVec2(name.u0, name.v0), ImVec2(name.u1, name.v1));
+}
+
 void ImGuiOverlay::draw_contents(const OverlayState& state, Actions& actions) {
     const float scale = update_ui_scale();
     const ImGuiIO& io = ImGui::GetIO();
@@ -256,29 +281,43 @@ void ImGuiOverlay::draw_contents(const OverlayState& state, Actions& actions) {
         auto* draw = ImGui::GetForegroundDrawList();
         draw->AddRectFilled(ImVec2(x - 10 * scale, y - 5 * scale),
                             ImVec2(x + size.x + 10 * scale, y + size.y + 5 * scale),
-                            IM_COL32(13, 21, 38, 230), 3 * scale);
+                            IM_COL32(12, 6, 6, 230), 3 * scale);
         draw->AddText(ImVec2(x, y), IM_COL32_WHITE, message);
     }
 
     if (state.show_menu) {
         std::lock_guard lock(mutex_);
-        const float panel_w = std::min(400.0f * scale, io.DisplaySize.x * 0.94f);
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-                                ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(panel_w, 0.0f), ImGuiCond_Always);
-        ImGui::SetNextWindowSizeConstraints(ImVec2(panel_w, 0.0f),
-                                            ImVec2(panel_w, io.DisplaySize.y * 0.96f));
+        if (menu_skin) {
+            // The whole screen, like the Option pages: the heading is above, the lines below it.
+            draw_backdrop(scale);
+            const float w = std::min(kPageWide * scale, io.DisplaySize.x);
+            ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - w) / 2,
+                                           (io.DisplaySize.y - 480 * scale) / 2 + kPageTop * scale),
+                                    ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(w, (474 - kPageTop) * scale), ImGuiCond_Always);
+        } else {
+            const float panel_w = std::min(400.0f * scale, io.DisplaySize.x * 0.94f);
+            ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
+                                    ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+            ImGui::SetNextWindowSize(ImVec2(panel_w, 0.0f), ImGuiCond_Always);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(panel_w, 0.0f),
+                                                ImVec2(panel_w, io.DisplaySize.y * 0.96f));
+        }
         const bool answering = choices_ && choices_->answer >= 0;
         const Page drawing = choices_ && !answering ? Page::Choices : page_;
         const bool changed = last_drawn_page_ != drawing;
         // Separate windows let ImGui preserve the scroll offset of each page.
         char name[36];
         std::snprintf(name, sizeof name, "##ArcadeMenu%u", static_cast<unsigned>(drawing));
-        constexpr ImGuiWindowFlags kFlags =
+        const ImGuiWindowFlags flags =
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
-            ImGuiWindowFlags_NoNav;
-        if (ImGui::Begin(name, nullptr, kFlags)) {
+            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav |
+            (menu_skin ? ImGuiWindowFlags_NoBackground : ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,
+                            menu_skin ? 0.0f : ImGui::GetStyle().WindowBorderSize);
+        const bool open = ImGui::Begin(name, nullptr, flags);
+        ImGui::PopStyleVar();
+        if (open) {
             last_drawn_page_ = drawing;
             nav().begin(is_capturing() || answering || reset_menu_input_, changed);
             switch (drawing) {
@@ -307,19 +346,16 @@ void ImGuiOverlay::draw_contents(const OverlayState& state, Actions& actions) {
                     draw_video_page(actions, scale);
                     break;
                 case Page::Audio:
-                    draw_audio_page(scale);
+                    draw_audio_page(actions, scale);
                     break;
-                case Page::More:
-                    draw_more_page(actions, scale);
+                case Page::Game:
+                    draw_game_page(actions, scale);
                     break;
                 case Page::Arcade:
                     draw_arcade_settings_page(actions, scale);
                     break;
-                case Page::Patches:
-                    draw_patches_page(actions, scale, PatchPage::Patches);
-                    break;
                 case Page::Cheats:
-                    draw_patches_page(actions, scale, PatchPage::Cheats);
+                    draw_cheats_page(actions, scale);
                     break;
                 case Page::States:
                     draw_states_page(actions, scale);

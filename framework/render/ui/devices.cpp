@@ -78,8 +78,6 @@ bool OverlayDevice::init(Window& window) {
 
 #endif
 
-
-
 #ifdef DREAM_WITH_OPENGL
 bool OverlayDevice::init_opengl(Window& window) {
     window_ = &window;
@@ -95,7 +93,6 @@ bool OverlayDevice::init_opengl(Window& window) {
     return true;
 }
 #endif
-
 
 void OverlayDevice::destroy() {
     if (!window_)

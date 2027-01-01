@@ -7,7 +7,7 @@ Two players, two computers, no server and no account. It needs the Console editi
 | One of you | The other |
 |---|---|
 | VS ONLINE > **HOST A GAME** | VS ONLINE > **TYPE A CODE** |
-| Gives the code on the screen to the other, like `K7RF-3XN` | Types it |
+| Gives the code on the screen to the other, like `KRMT-BXAV` | Types it |
 | Picks START once the other is there | Waits for the host |
 
 A game on the same network is listed by itself, without a code.

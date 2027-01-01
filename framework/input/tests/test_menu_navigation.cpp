@@ -70,19 +70,19 @@ struct MenuTest {
         ui.reopen_menu();
         frames();
     }
-    void open_more() {
+    // From the main page, whatever lines it has.
+    void open(Page wanted) {
         REQUIRE(page() == Page::Main);
+        const bool match = ui.match_mode_, sound = ui.audio_menu_ != AudioMenu::Hidden;
+        const int lines = wanted == Page::Game    ? 1
+                          : wanted == Page::Input ? 2 - match
+                          : wanted == Page::Video ? 3 - match
+                          : wanted == Page::Audio ? 4 - match
+                                                  : 4 + sound + ui.lobby_available_;  // states
         key(ImGuiKey_Home);
-        for (int i = 0; i < 2; ++i) key(ImGuiKey_DownArrow);
+        for (int i = 0; i < lines; ++i) key(ImGuiKey_DownArrow);
         key(ImGuiKey_Enter);
-        REQUIRE(page() == Page::More);
-    }
-    void open_states() {
-        key(ImGuiKey_End);
-        key(ImGuiKey_UpArrow);
-        key(ImGuiKey_UpArrow);
-        key(ImGuiKey_Enter);
-        REQUIRE(page() == Page::States);
+        REQUIRE(page() == wanted);
     }
 };
 
@@ -92,8 +92,8 @@ TEST_CASE_FIXTURE(MenuTest, "menu wraps, jumps and restores the parent selection
     CHECK(result.quit);
     key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Input);
-    key(ImGuiKey_DownArrow);
+    CHECK(result.resume);
+    open(Page::Input);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::GameInput);
     back();
@@ -106,66 +106,81 @@ TEST_CASE_FIXTURE(MenuTest, "menu wraps, jumps and restores the parent selection
     CHECK(result.quit);
     key(ImGuiKey_Home);
     key(ImGuiKey_Enter);
-    CHECK(page() == Page::Input);
+    CHECK(result.resume);
 }
 
-TEST_CASE_FIXTURE(MenuTest,
-                  "offline More keeps its selection and returns through both back paths") {
+TEST_CASE_FIXTURE(MenuTest, "every setting is on the page it belongs to") {
     ui.set_lobby_available(true);
+    ui.set_audio_menu(AudioMenu::Groups);
     ui.set_arcade_settings(std::array{ArcadeSettingEntry{ArcadeSettingGroup::Game, "test.enabled",
                                                          "arcade.now", MenuOption::toggle(true)}});
     ui.sync_arcade_settings(std::array{ArcadeSettingState{1}});
-    ui.set_game_menu(
-        "Test", {{"ordinary", "Ordinary", "restart", MenuOption::toggle(false)},
-                 {"flag", "Flag", "flag", MenuOption::toggle(false), true, {}, PatchPage::Cheats}});
-    open_more();
-    for (const auto child : {Page::Arcade, Page::Patches, Page::Cheats}) {
-        key(ImGuiKey_Enter);
-        REQUIRE(page() == child);
-        back();
-        REQUIRE(page() == Page::More);
+    const auto off = MenuOption::toggle(false);
+    PatchMenuEntry hidden{"hidden", "Hidden", "only with the other one", off};
+    hidden.needs_key = "ordinary";
+    hidden.needs_value = 1;
+    ui.set_game_menu("Test", {{"ordinary", "Ordinary", "restart", off},
+                              hidden,
+                              {"art", "Art", "art", off, false, {}, PatchPage::Display},
+                              {"music", "Music", "music", off, false, {}, PatchPage::Sound},
+                              {"flag", "Flag", "flag", off, true, {}, PatchPage::Cheats}});
+    reopen();
+    open(Page::Game);
+    key(ImGuiKey_RightArrow);
+    CHECK(patch_value(0) == 1);
+    key(ImGuiKey_DownArrow);  // what depends on it is there now
+    key(ImGuiKey_RightArrow);
+    CHECK(patch_value(1) == 1);
+    key(ImGuiKey_Home);
+    key(ImGuiKey_LeftArrow);
+    CHECK(patch_value(0) == 0);
+    key(ImGuiKey_DownArrow);
+    key(ImGuiKey_RightArrow);
+    CHECK(ui.game_speed() == 110);
+    for (const auto child : {Page::Arcade, Page::Cheats}) {
+        key(ImGuiKey_DownArrow);
         key(ImGuiKey_Enter);
         REQUIRE(page() == child);
         key(ImGuiKey_End);
         key(ImGuiKey_Enter);
-        REQUIRE(page() == Page::More);
-        key(ImGuiKey_DownArrow);
+        REQUIRE(page() == Page::Game);
     }
-    reopen();
+    back();
+    open(Page::Audio);
+    key(ImGuiKey_End);
+    key(ImGuiKey_UpArrow);
+    key(ImGuiKey_RightArrow);
+    CHECK(patch_value(3) == 1);
+    back();
+    open(Page::Video);
     key(ImGuiKey_Enter);
     REQUIRE(choosing());  // Interface language.
     back();
-    REQUIRE(page() == Page::More);
     const auto language = ui.take_arcade_input().language;
     key(ImGuiKey_RightArrow);
     CHECK(result.bindings_changed);
     CHECK(ui.take_arcade_input().language != language);
     key(ImGuiKey_LeftArrow);
     CHECK(ui.take_arcade_input().language == language);
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Main);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::More);
     back();
     REQUIRE(page() == Page::Main);
     CHECK_FALSE(ui.handle_back());
 }
 
 TEST_CASE_FIXTURE(MenuTest, "LAN entry is opt-in and sits directly above save states") {
-    const auto above_states = [&] {
-        key(ImGuiKey_End);
-        for (int i = 0; i < 3; ++i) key(ImGuiKey_UpArrow);
-    };
-    above_states();
+    open(Page::States);
+    back();
+    key(ImGuiKey_UpArrow);
     key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::More);
+    REQUIRE(page() == Page::Video);  // the line above, without sound
     CHECK_FALSE(result.open_lobby);
     back();
 
     ui.set_lobby_available(true);
     reopen();
-    above_states();
+    open(Page::States);
+    back();
+    key(ImGuiKey_UpArrow);
     key(ImGuiKey_Enter, 60);
     CHECK(result.open_lobby);
     CHECK(lobby_actions == 1);
@@ -177,9 +192,6 @@ TEST_CASE_FIXTURE(MenuTest, "LAN entry is opt-in and sits directly above save st
     key(ImGuiKey_KeypadEnter, 60);
     CHECK(lobby_actions == 1);
     key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::States);
-    back();
     key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     CHECK(result.restart);
@@ -187,18 +199,11 @@ TEST_CASE_FIXTURE(MenuTest, "LAN entry is opt-in and sits directly above save st
     key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     CHECK(result.quit);
-
-    ui.set_lobby_available(false);
-    reopen();
-    above_states();
-    key(ImGuiKey_Enter);
-    CHECK(page() == Page::More);
-    CHECK_FALSE(result.open_lobby);
 }
 
 TEST_CASE_FIXTURE(MenuTest, "save-state selection wraps without loading or repeating") {
     ui.sync_slots(1, {});
-    open_states();
+    open(Page::States);
     key(ImGuiKey_LeftArrow, 60);
     CHECK(slot_actions == 1);
     CHECK(result.select_slot == 9);
@@ -236,9 +241,8 @@ TEST_CASE_FIXTURE(MenuTest, "save-state selection wraps without loading or repea
 }
 
 TEST_CASE_FIXTURE(MenuTest, "Tab retains the filter row and discrete options do not repeat") {
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Video);
+    open(Page::Video);
+    key(ImGuiKey_DownArrow);  // the language is first
     if constexpr (kBackends.size() > 1)
         key(ImGuiKey_DownArrow);  // Skip the read-only active renderer.
     reopen();
@@ -297,11 +301,12 @@ TEST_CASE_FIXTURE(MenuTest, "LAN settings stay local and match menus have no boa
     CHECK(ui.presentation().visible_height() == 432);
     CHECK(ui.presentation().stretch);
     CHECK(ui.audio_levels().voice == 55);
-    key(ImGuiKey_Home);
-    key(ImGuiKey_DownArrow);
+    open(Page::Video);
     key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Video);
-    key(ImGuiKey_Home);
+    REQUIRE(choosing());  // Interface language
+    back();
+    key(ImGuiKey_End);
+    for (int i = 0; i < 3; ++i) key(ImGuiKey_UpArrow);  // over stretch and widescreen
     key(ImGuiKey_LeftArrow);
     CHECK_FALSE(ui.presentation().crop.available());
     key(ImGuiKey_Delete);
@@ -315,16 +320,12 @@ TEST_CASE_FIXTURE(MenuTest, "LAN settings stay local and match menus have no boa
     key(ImGuiKey_LeftArrow);
     CHECK(ui.audio_levels().master < 100);
     back();
-    key(ImGuiKey_DownArrow);  // Interface language
-    key(ImGuiKey_Enter);
-    REQUIRE(choosing());
-    back();
     REQUIRE(page() == Page::Main);
-    key(ImGuiKey_DownArrow);  // Resume
+    key(ImGuiKey_Home);
     key(ImGuiKey_Enter);
     CHECK(result.resume);
     CHECK_FALSE(result.open_lobby);
-    key(ImGuiKey_DownArrow);
+    key(ImGuiKey_End);
     key(ImGuiKey_Enter);
     CHECK(result.quit);
     reopen();
@@ -375,9 +376,7 @@ TEST_CASE_FIXTURE(MenuTest, "the port selects the crop range and owns its prefer
     ui.set_crop({12, 36});
     ui.set_config_path(name);
     CHECK_FALSE(ui.presentation().crop.available());
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Video);
+    open(Page::Video);
     key(ImGuiKey_End);
     for (int i = 0; i < 3; ++i) key(ImGuiKey_UpArrow);  // over stretch and widescreen
     key(ImGuiKey_RightArrow);
@@ -403,9 +402,7 @@ TEST_CASE_FIXTURE(MenuTest, "stretch changes live, persists and stays independen
     REQUIRE_FALSE(ui.presentation().stretch);
     REQUIRE(ui.presentation().crop.available());
     ui.set_crop_locked(true);
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Video);
+    open(Page::Video);
     key(ImGuiKey_End);
     key(ImGuiKey_UpArrow);  // Stretch, even when the crop row is locked.
     key(ImGuiKey_RightArrow, 60);
@@ -444,10 +441,7 @@ TEST_CASE_FIXTURE(MenuTest,
     CHECK(ui.audio_levels().music == 100);
     CHECK(ui.audio_levels().effects == 80);
     CHECK(ui.audio_levels().voice == 100);
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Audio);
+    open(Page::Audio);
     key(ImGuiKey_RightArrow);
     CHECK(ui.audio_levels().master == 100);
     key(ImGuiKey_LeftArrow);
@@ -493,8 +487,7 @@ TEST_CASE_FIXTURE(MenuTest, "device chooser, capture cancellation and single-bin
     device.key = "123456789abcdef0";
     device.instance = 12;
     ui.sync_devices({device});
-    key(ImGuiKey_Enter);
-    key(ImGuiKey_DownArrow);
+    open(Page::Input);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::GameInput);
     key(ImGuiKey_DownArrow);
@@ -535,7 +528,8 @@ TEST_CASE_FIXTURE(MenuTest, "only numeric settings repeat and Enter leaves numbe
     const std::array values{ArcadeSettingState{3}, ArcadeSettingState{0}};
     ui.sync_arcade_settings(values);
     frames();
-    open_more();
+    open(Page::Game);
+    key(ImGuiKey_DownArrow);  // under the speed
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Arcade);
     key(ImGuiKey_Enter);
@@ -552,8 +546,7 @@ TEST_CASE_FIXTURE(MenuTest, "only numeric settings repeat and Enter leaves numbe
 }
 
 TEST_CASE_FIXTURE(MenuTest, "player and state slot use the chooser without triggering an action") {
-    key(ImGuiKey_Enter);
-    key(ImGuiKey_DownArrow);
+    open(Page::Input);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::GameInput);
     key(ImGuiKey_Enter);
@@ -566,7 +559,7 @@ TEST_CASE_FIXTURE(MenuTest, "player and state slot use the chooser without trigg
     CHECK(player() == 0);
     back();
     back();
-    open_states();
+    open(Page::States);
     key(ImGuiKey_Enter);
     REQUIRE(choosing());
     key(ImGuiKey_DownArrow);
@@ -592,7 +585,8 @@ TEST_CASE_FIXTURE(MenuTest, "explicit arcade options preserve the operator reque
     ui.sync_arcade_settings(
         std::array{ArcadeSettingState{15}, ArcadeSettingState{0}, ArcadeSettingState{1}});
     frames();
-    open_more();
+    open(Page::Game);
+    key(ImGuiKey_DownArrow);  // under the speed
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Arcade);
     key(ImGuiKey_RightArrow);
@@ -629,16 +623,16 @@ TEST_CASE_FIXTURE(MenuTest, "explicit arcade options preserve the operator reque
 
 TEST_CASE_FIXTURE(MenuTest, "audio settings are opt-in for offline and match menus") {
     SUBCASE("offline") {
-        open_more();
+        open(Page::States);
     }
     SUBCASE("match") {
         ui.set_match_mode(false);
         reopen();
-        key(ImGuiKey_DownArrow);
+        open(Page::Video);
+        back();
         key(ImGuiKey_DownArrow);
         key(ImGuiKey_Enter);
-        CHECK(page() == Page::Main);
-        CHECK(choosing());
+        CHECK(result.quit);
     }
 }
 
@@ -648,17 +642,7 @@ TEST_CASE_FIXTURE(MenuTest,
     PatchMenuEntry entry{"edition", "Edition", "", MenuOption::choice(kNames)};
     entry.ask_restart = true;
     ui.set_game_menu("Test", {entry});
-    open_more();
-    key(ImGuiKey_Home);
-    for (int i = 0; i < 8 && page() == Page::More; ++i) {
-        key(ImGuiKey_Enter);
-        if (page() == Page::Patches)
-            break;
-        if (page() != Page::More)
-            back();
-        key(ImGuiKey_DownArrow);
-    }
-    REQUIRE(page() == Page::Patches);
+    open(Page::Game);
     key(ImGuiKey_RightArrow);
     REQUIRE(asking());
     CHECK(patch_value(0) == 0);
@@ -672,7 +656,7 @@ TEST_CASE_FIXTURE(MenuTest,
     REQUIRE(asking());
     back();
     CHECK_FALSE(asking());
-    CHECK(page() == Page::Patches);
+    CHECK(page() == Page::Game);
     key(ImGuiKey_Home);
     key(ImGuiKey_RightArrow);
     key(ImGuiKey_Home);
@@ -706,12 +690,9 @@ TEST_CASE_FIXTURE(MenuTest, "an adapter without groups or sprites retains inacti
     ui.set_audio_menu(AudioMenu::Master);
     frames();
     CHECK(ui.audio_levels() == AudioLevels{90});
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Video);
-    if constexpr (kBackends.size() > 1)
-        key(ImGuiKey_DownArrow);
-    key(ImGuiKey_DownArrow);  // widescreen
+    open(Page::Video);
+    key(ImGuiKey_End);
+    key(ImGuiKey_UpArrow);  // stretch
     key(ImGuiKey_RightArrow);
     CHECK_FALSE(ui.presentation().crop.available());
     CHECK(ui.presentation().stretch);
@@ -739,11 +720,12 @@ TEST_CASE_FIXTURE(MenuTest, "an adapter without groups or sprites retains inacti
     std::filesystem::remove(name);
 }
 
-TEST_CASE_FIXTURE(MenuTest, "a cheat alone exposes no empty arcade or patch page") {
+TEST_CASE_FIXTURE(MenuTest, "a cheat alone exposes no empty arcade page") {
     ui.set_game_menu(
         "Test", {{"flag", "Flag", "", MenuOption::toggle(false), true, {}, PatchPage::Cheats}});
     frames();
-    open_more();
+    open(Page::Game);
+    key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     CHECK(page() == Page::Cheats);
 }
@@ -761,17 +743,12 @@ TEST_CASE_FIXTURE(MenuTest, "cheats have a separate persistent live page with in
     ui.set_game_menu("Test", entries);
     ui.set_config_path(name);
     frames();
-    open_more();
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Patches);
+    open(Page::Game);
     key(ImGuiKey_DownArrow);  // the game's speed
     CHECK(ui.game_speed() == 100);
     key(ImGuiKey_RightArrow);
     CHECK(ui.game_speed() == 110);
     key(ImGuiKey_LeftArrow);
-    key(ImGuiKey_DownArrow);
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::More);
     key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Cheats);
@@ -791,7 +768,7 @@ TEST_CASE_FIXTURE(MenuTest, "cheats have a separate persistent live page with in
     CHECK(result.live_patch->second == 1);
     CHECK_FALSE(restart_notice());
     back();
-    REQUIRE(page() == Page::More);
+    REQUIRE(page() == Page::Game);
     ui.set_game_menu("Test", entries);
     ui.set_config_path(name);
     CHECK(patch_value(0) == 0);
@@ -817,9 +794,7 @@ TEST_CASE_FIXTURE(MenuTest,
     ui.set_config_path(name);
     REQUIRE(patch_value(1) == 0);
     REQUIRE(patch_value(2) == 0);
-    open_more();
-    key(ImGuiKey_Enter);
-    REQUIRE(page() == Page::Patches);
+    open(Page::Game);
 
     key(ImGuiKey_LeftArrow, 60);
     REQUIRE(result.live_patch);

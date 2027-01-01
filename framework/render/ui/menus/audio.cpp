@@ -19,11 +19,9 @@ AudioLevels ImGuiOverlay::audio_levels() const {
     return audio_menu_ == AudioMenu::Groups ? audio_levels_ : AudioLevels{audio_levels_.master};
 }
 
-void ImGuiOverlay::draw_audio_page(float scale) {
+void ImGuiOverlay::draw_audio_page(Actions& actions, float scale) {
     using dream::i18n::tr;
-    draw_centered_text(tr("menu.audio"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(tr("menu.audio"), scale);
 
     const auto adjust = [&](const char* id, const char* label, int& level) {
         constexpr auto volume = MenuOption::number(0, 100, 5, 100, "audio.percent");
@@ -39,12 +37,18 @@ void ImGuiOverlay::draw_audio_page(float scale) {
         adjust("##voice", "audio.voice", audio_levels_.voice);
     }
 
-    ImGui::Spacing();
+    if (has_patches(PatchPage::Sound)) {
+        ImGui::Separator();
+        draw_patches(actions, scale, PatchPage::Sound);
+    }
     ImGui::Separator();
     if (nav().row("##back", tr("ui.back"), scale))
         page_ = Page::Main;
     ImGui::Separator();
-    draw_centered_text(tr("audio.hint"), kHintCol);
+    if (has_patches(PatchPage::Sound))
+        draw_patch_note(PatchPage::Sound, scale);
+    else
+        draw_centered_text(tr("audio.hint"), kHintCol);
 }
 
 }  // namespace dream::render::ui

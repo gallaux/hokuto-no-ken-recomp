@@ -81,8 +81,7 @@ std::optional<int> ImGuiOverlay::choice_row(const char* id, const char* label, f
 }
 
 void ImGuiOverlay::draw_choices(float scale) {
-    draw_centered_text(choices_->title.c_str(), kTitleCol);
-    ImGui::Separator();
+    draw_title(choices_->title.c_str(), scale, true);
     for (std::size_t i = 0; i < choices_->labels.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const bool current = static_cast<int>(i) == choices_->current;

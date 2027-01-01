@@ -30,7 +30,7 @@ void ImGuiOverlay::sync_arcade_settings(std::span<const ArcadeSettingState> stat
 
 void ImGuiOverlay::draw_arcade_settings_page(Actions& actions, float scale) {
     using dream::i18n::tr;
-    draw_centered_text(tr("menu.arcade_settings"), kTitleCol);
+    draw_title(tr("menu.arcade_settings"), scale, true);
     const float row_scale = scale * 0.88f;
     const char* const headings[]{"arcade.game", "arcade.system", "arcade.coin"};
     std::optional<ArcadeSettingGroup> group;
@@ -39,7 +39,11 @@ void ImGuiOverlay::draw_arcade_settings_page(Actions& actions, float scale) {
         const auto& menu = item.menu;
         if (group != menu.group) {
             group = menu.group;
-            ImGui::SeparatorText(tr(headings[static_cast<std::size_t>(*group)]));
+            const char* name = tr(headings[static_cast<std::size_t>(*group)]);
+            if (menu_skin)
+                draw_title(name, row_scale, true);
+            else
+                ImGui::SeparatorText(name);
         }
         const int value = item.pending ? item.pending->value : item.state.value;
         ImGui::PushID(static_cast<int>(i));

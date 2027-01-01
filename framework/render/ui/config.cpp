@@ -6,9 +6,8 @@
 
 #include "dream/log_settings.h"
 #include "dream/render/ui/overlay.h"
-#include "dream/runtime/i18n.h"
-
 #include "dream/render/video_options.h"
+#include "dream/runtime/i18n.h"
 
 namespace dream::render::ui {
 

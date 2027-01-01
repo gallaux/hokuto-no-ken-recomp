@@ -185,18 +185,15 @@ void ImGuiOverlay::finish_capture(const Binding& captured, bool cancelled) {
 }
 
 void ImGuiOverlay::draw_input_page(float scale) {
-    draw_centered_text(dream::i18n::tr("menu.input"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(dream::i18n::tr("menu.input"), scale);
 
-    if (nav().row("##sys_input", dream::i18n::tr("menu.sys_input"), scale, ">"))
-        page_ = Page::SystemInput;
     if (nav().row("##game_input", dream::i18n::tr("menu.game_input"), scale, ">"))
         page_ = Page::GameInput;
     if (nav().row("##combo_input", dream::i18n::tr("menu.combo_input"), scale, ">"))
         page_ = Page::ComboList;
+    if (nav().row("##sys_input", dream::i18n::tr("menu.sys_input"), scale, ">"))
+        page_ = Page::SystemInput;
 
-    ImGui::Spacing();
     ImGui::Separator();
     if (nav().row("##input_back", dream::i18n::tr("ui.back"), scale))
         page_ = parent_page(page_);
@@ -286,9 +283,7 @@ void ImGuiOverlay::draw_device_selector(Actions& actions, float scale, bool syst
             actions.bindings_changed = true;
         }
     }
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 }
 
 void ImGuiOverlay::draw_binding_row(ArcadeAction act, int slot, Actions& actions, float scale) {
@@ -324,9 +319,9 @@ void ImGuiOverlay::draw_binding_row(ArcadeAction act, int slot, Actions& actions
 }
 
 void ImGuiOverlay::draw_system_input_page(Actions& actions, float scale) {
-    draw_centered_text(dream::i18n::tr("menu.sys_input"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(dream::i18n::tr("menu.sys_input"), scale, true);
+    if (menu_skin)
+        scale *= 0.88f;
 
     draw_device_selector(actions, scale, true);
 
@@ -352,9 +347,7 @@ void ImGuiOverlay::draw_system_input_page(Actions& actions, float scale) {
                   RowKind::Disabled);
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 
     if (nav().row("##sys_reset", dream::i18n::tr("ui.reset_default"), scale, nullptr, false,
                   RowKind::Action, device_available(kSystemSlot))) {
@@ -369,7 +362,6 @@ void ImGuiOverlay::draw_system_input_page(Actions& actions, float scale) {
         page_ = parent_page(page_);
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
     draw_centered_text(
         is_capturing() ? dream::i18n::tr("ui.capture_hint") : dream::i18n::tr("ui.input_hint"),
@@ -377,9 +369,7 @@ void ImGuiOverlay::draw_system_input_page(Actions& actions, float scale) {
 }
 
 void ImGuiOverlay::draw_game_input_page(Actions& actions, float scale) {
-    draw_centered_text(dream::i18n::tr("menu.game_input"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(dream::i18n::tr("menu.game_input"), scale, true);
 
     draw_device_selector(actions, scale, false);
     const bool is_pad = !arcade_map_.selected_device[player_tab_].empty();
@@ -390,8 +380,10 @@ void ImGuiOverlay::draw_game_input_page(Actions& actions, float scale) {
 
     // Leave room for both selectors, reset, back and the hint. Only the
     // bindings list should scroll at the native 640x480 window size.
-    const float list_h = std::clamp(ImGui::GetIO().DisplaySize.y * 0.96f - 212.0f * scale,
-                                    112.0f * scale, 294.0f * scale);
+    const float list_h = menu_skin
+                             ? 198.0f * scale
+                             : std::clamp(ImGui::GetIO().DisplaySize.y * 0.96f - 212.0f * scale,
+                                          112.0f * scale, 294.0f * scale);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
     if (ImGui::BeginChild("##game_input_list", ImVec2(-1.0f, list_h),
                           ImGuiChildFlags_NavFlattened)) {
@@ -408,9 +400,7 @@ void ImGuiOverlay::draw_game_input_page(Actions& actions, float scale) {
     ImGui::EndChild();
     ImGui::PopStyleColor();
 
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 
     if (nav().row("##game_reset", dream::i18n::tr("ui.reset_default"), scale, nullptr, false,
                   RowKind::Action, device_available(player_tab_))) {
@@ -425,7 +415,6 @@ void ImGuiOverlay::draw_game_input_page(Actions& actions, float scale) {
         page_ = parent_page(page_);
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
     draw_centered_text(
         is_capturing() ? dream::i18n::tr("ui.capture_hint") : dream::i18n::tr("ui.input_hint"),
@@ -433,9 +422,7 @@ void ImGuiOverlay::draw_game_input_page(Actions& actions, float scale) {
 }
 
 void ImGuiOverlay::draw_combo_list_page(Actions& actions, float scale) {
-    draw_centered_text(dream::i18n::tr("menu.combo_input"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(dream::i18n::tr("menu.combo_input"), scale, true);
 
     draw_device_selector(actions, scale, false);
     const bool is_pad = !arcade_map_.selected_device[player_tab_].empty();
@@ -477,9 +464,7 @@ void ImGuiOverlay::draw_combo_list_page(Actions& actions, float scale) {
         }
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 
     if (nav().row("##combo_reset", dream::i18n::tr("ui.reset_default"), scale, nullptr, false,
                   RowKind::Action, available)) {
@@ -490,7 +475,6 @@ void ImGuiOverlay::draw_combo_list_page(Actions& actions, float scale) {
         page_ = parent_page(page_);
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
     draw_centered_text(dream::i18n::tr("combo.list_hint"), kHintCol);
 }
@@ -533,9 +517,7 @@ void ImGuiOverlay::draw_combo_detail_page(Actions& actions, float scale) {
         actions.bindings_changed = true;
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 
     for (unsigned b = 0; b < 6; ++b) {
         const bool on = (slot.mask & (1u << b)) != 0;
@@ -548,9 +530,7 @@ void ImGuiOverlay::draw_combo_detail_page(Actions& actions, float scale) {
         }
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
 
     if (nav().row("##combo_clear_this", dream::i18n::tr("combo.clear"), scale)) {
         if (is_capturing()) {
@@ -572,7 +552,6 @@ void ImGuiOverlay::draw_combo_detail_page(Actions& actions, float scale) {
         page_ = Page::ComboList;
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
     draw_centered_text(
         is_capturing() ? dream::i18n::tr("ui.capture_hint") : dream::i18n::tr("combo.detail_hint"),

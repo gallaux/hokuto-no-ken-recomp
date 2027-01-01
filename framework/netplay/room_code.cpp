@@ -6,17 +6,23 @@
 namespace dream::netplay {
 namespace {
 
-// Without I, O, Q and U, which look like 1, 0, 0 and V in the letters of many games.
-constexpr std::string_view kDigits = "0123456789ABCDEFGHJKLMNPRSTVWXYZ";
-constexpr int kShort = 7, kLong = 10, kBits = 5, kAddressBits = 32, kPortBits = 16;
+// Letters only: nobody has to tell a 0 from an O. These are the ones a game can spell in the large
+// lettering of its menus.
+constexpr std::string_view kLetters = "ABCDEFGHIKLMNOPRSTUVWXY";
+constexpr int kShort = 8, kLong = 12, kGroup = 4, kAddressBits = 32, kPortBits = 16;
 constexpr std::uint64_t kMix = 0x3b94d1e7a26cu;  // so that neighbours do not look alike
 
 constexpr std::uint64_t mask(int bits) {
     return (std::uint64_t{1} << bits) - 1;
 }
-// The digits left over find most typing mistakes.
-std::uint64_t check_of(std::uint64_t value, int bits) {
-    return (value * 0x9e3779b97f4a7c15u >> 40) & mask(bits);
+// So many letters can say more than the address. What is left over finds most typing mistakes.
+constexpr std::uint64_t checks(int length, int bits) {
+    std::uint64_t all = 1;
+    for (int i = 0; i < length; ++i) all *= kLetters.size();
+    return all >> bits;
+}
+std::uint64_t check_of(std::uint64_t value, std::uint64_t count) {
+    return (value * 0x9e3779b97f4a7c15u >> 32) % count;
 }
 
 bool parse_address(std::string_view text, Endpoint& out) {
@@ -38,14 +44,8 @@ bool parse_address(std::string_view text, Endpoint& out) {
 int digit_of(char ch) {
     if (ch >= 'a' && ch <= 'z')
         ch = static_cast<char>(ch - 32);
-    if (ch == 'O' || ch == 'Q')
-        ch = '0';
-    if (ch == 'I')
-        ch = '1';
-    if (ch == 'U')
-        ch = 'V';
-    const auto at = kDigits.find(ch);
-    return at == kDigits.npos ? -1 : static_cast<int>(at);
+    const auto at = kLetters.find(ch);
+    return at == kLetters.npos ? -1 : static_cast<int>(at);
 }
 
 }  // namespace
@@ -78,12 +78,14 @@ std::string code_of(const Endpoint& where) {
     if (!usual)
         value = value << kPortBits | where.port;
     value ^= kMix & mask(bits);
-    value |= check_of(value, length * kBits - bits) << bits;
+    const auto count = checks(length, bits);
+    value = value * count + check_of(value, count);
     std::string code;
     for (int i = 0; i < length; ++i) {
-        if (i == (length + 1) / 2)
+        if (i && i % kGroup == 0)
             code += '-';
-        code += kDigits[value >> ((length - 1 - i) * kBits) & 31];
+        code += kLetters[value % kLetters.size()];
+        value /= kLetters.size();
     }
     return code;
 }
@@ -92,7 +94,7 @@ std::optional<Endpoint> read_code(std::string_view text) {
     Endpoint out;
     if (text.find('.') != text.npos)
         return parse_address(text, out) ? std::optional(out) : std::nullopt;
-    std::uint64_t value = 0;
+    std::uint64_t value = 0, place = 1;
     int length = 0;
     for (const char ch : text) {
         if (ch == '-' || ch == ' ')
@@ -100,14 +102,17 @@ std::optional<Endpoint> read_code(std::string_view text) {
         const int digit = digit_of(ch);
         if (digit < 0 || ++length > kLong)
             return {};
-        value = value << kBits | static_cast<std::uint64_t>(digit);
+        value += place * static_cast<std::uint64_t>(digit);
+        place *= kLetters.size();
     }
     if (length != kShort && length != kLong)
         return {};
     const int bits = kAddressBits + (length == kLong ? kPortBits : 0);
-    if (value >> bits != check_of(value & mask(bits), length * kBits - bits))
+    const auto count = checks(length, bits), check = value % count;
+    value /= count;
+    if (value > mask(bits) || check != check_of(value, count))
         return {};
-    value = (value & mask(bits)) ^ (kMix & mask(bits));
+    value ^= kMix & mask(bits);
     if (length == kLong) {
         out.port = static_cast<unsigned>(value & 0xffff);
         value >>= kPortBits;

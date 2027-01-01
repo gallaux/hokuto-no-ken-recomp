@@ -6,6 +6,7 @@
 #endif
 #include "game/menu/options.h"
 #include "game/menu/pictures.h"
+#include "game/menu/tab_theme.h"
 #include "game/menu/wide.h"
 #include "game/ps2/patches.h"
 
@@ -27,6 +28,7 @@ dream::boot::GameProfile profile() {
 #ifdef DREAM_WITH_RENDERER
     result.picture_scene = hnk::picture_scene;
     result.widen = hnk::widen;
+    result.menu_theme = hnk::tab_theme;
     // Only VQ textures and our menu pictures are ever replaced. The rest keeps the fast GPU paths.
     result.texture_transform_filter = [](const dream::render::TextureInfo& t) {
         return t.vq || hnk::is_menu_picture(t);

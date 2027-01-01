@@ -17,6 +17,7 @@
 #include "dream/render/backend.h"
 #include "dream/render/presentation.h"
 #include "dream/render/ui/navigation.h"
+#include "dream/render/ui/theme.h"
 #include "dream/render/video_options.h"
 #include "dream/runtime/arcade_settings.h"
 #include "dream/runtime/audio_levels.h"
@@ -26,7 +27,7 @@
 
 namespace dream::render::ui {
 
-// MAME-style overlay menu, visual fightstick input panel, MAME combo menu, pause dim & FPS HUD.
+// The menu of the Tab key, visual fightstick input panel, MAME combo menu, pause dim & FPS HUD.
 class ImGuiOverlay {
 public:
     struct OverlayState {
@@ -55,6 +56,7 @@ public:
         bool save_slot = false;
         bool load_slot = false;
         std::optional<VideoFilter> video_filter;
+        std::optional<int> screen_mode;
         std::optional<std::pair<std::string_view, int>> live_patch;
         std::optional<ArcadeSettingChange> arcade_setting;
     };
@@ -72,6 +74,8 @@ public:
     std::string capture_device() const;
     void set_game_menu(std::string title, const std::vector<PatchMenuEntry>& entries);
     void set_lobby_available(bool available);
+    // Before the first frame: makes the look of the game's own menus from the player's files.
+    void set_theme(MenuTheme (*theme)()) { theme_ = theme; }
     // Configure before the first frame. A custom menu owns its ImGui windows.
     void set_custom_menu(std::function<void(float)> draw);
     // Call before set_config_path to suppress legacy preference migration too.
@@ -130,9 +134,8 @@ private:
         ComboDetail,
         Video,
         Audio,
-        More,
+        Game,
         Arcade,
-        Patches,
         Cheats,
         States,
         Choices
@@ -161,13 +164,20 @@ private:
     void create_ui_context();
     void draw_contents(const OverlayState& state, Actions& actions);
     void draw_main_page(Actions& actions, float scale);
-    void draw_more_page(Actions& actions, float scale);
+    void draw_game_page(Actions& actions, float scale);
     void draw_language_row(Actions& actions, float scale);
     void draw_states_page(Actions& actions, float scale);
     void draw_input_page(float scale);
     void draw_video_page(Actions& actions, float scale);
-    void draw_audio_page(float scale);
-    void draw_patches_page(Actions& actions, float scale, PatchPage group);
+    void draw_audio_page(Actions& actions, float scale);
+    void draw_cheats_page(Actions& actions, float scale);
+    bool draw_restart_question(Actions& actions, float scale);
+    void draw_patches(Actions& actions, float scale, PatchPage group);
+    void draw_patch_note(PatchPage group, float scale);
+    bool has_patches(PatchPage group) const;
+    bool patch_shown(const PatchMenuEntry& entry) const;
+    void draw_backdrop(float scale) const;
+    MenuHeading heading() const;
     enum class TargetKind { None, Action, Combo };
     struct Target {
         TargetKind kind = TargetKind::None;
@@ -181,7 +191,8 @@ private:
         }
     };
 
-    void apply_mame_style();
+    void apply_colours();
+    void load_theme();
     void apply_scaled_style(float scale);
     float update_ui_scale();
     void draw_fps_corner(float scale, double fps, double speed);
@@ -218,6 +229,8 @@ private:
     std::vector<std::uint8_t> event_bytes_;
     ArcadeInputMap arcade_map_ = ArcadeInputMap::defaults();
     std::string title_;
+    MenuTheme (*theme_)() = nullptr;
+    std::size_t noted_patch_ = ~std::size_t{0};  // the chosen line, when it is one of these
     std::string config_path_;
     std::optional<log::Settings> logging_;
     std::function<void(float)> custom_menu_;

@@ -4,7 +4,9 @@
 // like any other texture and decode_picture() then replaces the pixels. No video memory is used.
 #include "game/menu/pictures.h"
 
+#include <array>
 #include <cstring>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -72,6 +74,26 @@ public:
     }
     bool empty() const { return pictures_.empty(); }
     std::uint32_t mark() const { return mark_; }
+    std::vector<std::uint32_t> pixels(const Picture& p) const {
+        const auto& s = sheets_[p.texture];
+        std::vector<std::uint32_t> out(std::size_t{p.w} * p.h);
+        if (p.x + p.w > s.w || p.y + p.h > s.h)
+            return out;
+        const auto* from = file_.bytes().data() + s.offset;
+        std::uint32_t palette[256]{};
+        if (s.indexed)
+            std::memcpy(palette, from, sizeof palette);
+        for (std::size_t y = 0; y < p.h; ++y)
+            for (std::size_t x = 0; x < p.w; ++x) {
+                const auto at = (p.y + y) * s.w + p.x + x;
+                auto& to = out[y * p.w + x];
+                if (s.indexed)
+                    to = palette[from[sizeof palette + at]];
+                else
+                    std::memcpy(&to, from + 4 * at, 4);
+            }
+        return out;
+    }
     bool copy(std::size_t sheet, std::span<std::uint32_t> out) const {
         if (sheet >= sheets_.size() || out.size() != std::size_t{kSide} * kSide)
             return false;
@@ -117,8 +139,63 @@ const Picture* find_picture(std::uint32_t key) {
     return pack().find(key);
 }
 
+namespace {
+struct Line {
+    int picture;
+    std::string_view words;
+};
+constexpr std::array kLines{Line{203, "FILTER"},     Line{204, "SCREEN MODE"},
+                            Line{206, "GAME SPEED"}, Line{205, "WIDESCREEN"},
+                            Line{207, "LANGUAGE"},   Line{208, "KENOH"},
+                            Line{209, "SONG MIXES"}, Line{211, "HISTORY"},
+                            Line{212, "BALANCE"},    Line{221, "DEV MENU"}};
+float letter_width(char ch) {
+    switch (ch) {
+        case ' ':
+            return 13;
+        case 'I':
+            return 8;
+        case 'F':
+            return 20;
+        case 'E':
+        case 'L':
+            return 21;
+        case 'A':
+        case 'M':
+            return 23;
+        case 'W':
+        case 'X':
+            return 24;
+        default:
+            return 22;
+    }
+}
+}  // namespace
+
+std::optional<Picture> menu_letter(char ch, int palette) {
+    for (const auto& [picture, words] : kLines) {
+        const auto at = words.find(ch);
+        if (ch == ' ' || at == words.npos)
+            continue;
+        float from = 1;
+        for (const char before : words.substr(0, at)) from += letter_width(before);
+        const auto* line = find_picture(picture_key(kOptionArt, picture, palette));
+        if (!line)
+            return {};
+        auto p = *line;
+        p.x = static_cast<std::uint16_t>(p.x + from);
+        p.w = static_cast<std::uint16_t>(letter_width(ch) - 1);
+        return p;
+    }
+    return {};
+}
+
+std::vector<std::uint32_t> picture_pixels(const Picture& p) {
+    return pack().pixels(p);
+}
+
 void draw_part(const Ctx& c, Memory& m, const Picture& p, Box from, Box to, float depth,
-               std::uint32_t colour) {
+               std::uint32_t colour, bool smooth) {
     call(c, m, 0x8c075d9a, 0);
     Call find(c, m);
     find.c.r[4] = kFont;
@@ -128,7 +205,9 @@ void draw_part(const Ctx& c, Memory& m, const Picture& p, Box from, Box to, floa
     if (!is_ram(entry))
         return;
     const auto size = m.read32(entry + 8), where = m.read32(entry + 12);
-    m.write32(entry + 8, (size & ~63u) | 7u << 3 | 7u);
+    constexpr std::uint32_t kFilter = 3u << 13, kBilinear = 1u << 13;
+    m.write32(entry + 8,
+              (size & ~(63u | kFilter)) | (smooth ? kBilinear : size & kFilter) | 7u << 3 | 7u);
     m.write32(entry + 12, 1u << 26 | (kAddress + kStep * p.texture) >> 3);  // scan order, ARGB1555
     m.write32(kLastUsed, ~0u);
 

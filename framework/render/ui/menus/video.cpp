@@ -131,9 +131,8 @@ void ImGuiOverlay::set_sprite_filters_available(bool available) {
 }
 
 void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
-    draw_centered_text(dream::i18n::tr("menu.video"), kTitleCol);
-    ImGui::Separator();
-    ImGui::Spacing();
+    draw_title(dream::i18n::tr("menu.video"), scale);
+    draw_language_row(actions, scale);
 
     if (kBackends.size() > 1 && !match_mode_) {
         std::vector<std::string> backends;
@@ -177,6 +176,14 @@ void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
         }
     }
 
+    draw_patches(actions, scale, PatchPage::Display);
+
+    if (const auto mode = choice_row(
+            "##screen_mode", i18n::tr("video.screen"), scale,
+            {i18n::tr("video.window"), i18n::tr("video.borderless"), i18n::tr("video.fullscreen")},
+            screen_mode_))
+        actions.screen_mode = *mode;
+
     if (crop_.available()) {
         const auto label = i18n::format("video.crop", {std::to_string(crop_.visible_height())});
         if (crop_locked_) {
@@ -203,16 +210,15 @@ void ImGuiOverlay::draw_video_page(Actions& actions, float scale) {
         actions.presentation_changed = true;
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
-    ImGui::Spacing();
-
     if (nav().row("##back6", dream::i18n::tr("ui.back"), scale))
         page_ = Page::Main;
 
-    ImGui::Spacing();
     ImGui::Separator();
-    draw_centered_text(dream::i18n::tr("video.hint"), kHintCol);
+    if (has_patches(PatchPage::Display))
+        draw_patch_note(PatchPage::Display, scale);
+    else
+        draw_centered_text(dream::i18n::tr("video.hint"), kHintCol);
 }
 
 }  // namespace dream::render::ui

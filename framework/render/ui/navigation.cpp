@@ -1,6 +1,10 @@
 #include "dream/render/ui/navigation.h"
 
 #include <algorithm>
+#include <string>
+#include <string_view>
+
+#include "dream/render/ui/theme.h"
 
 #include <imgui.h>
 
@@ -89,6 +93,72 @@ void MenuNavigation::begin(bool blocked, bool changed) {
     }
 }
 
+namespace {
+
+// A line in the game's lettering: what it is at the left, its value at the right, between two
+// arrows when it can be turned.
+void draw_dressed(ImDrawList* draw, ImVec2 pos, float width, float height, float scale,
+                  const char* label, const char* value, bool chosen, bool bright, bool enabled) {
+    using Face = MenuSkin::Face;
+    constexpr float kLabel = 0.78f, kValue = 0.95f;
+    const float pad = 8 * scale, right = pos.x + width - pad, middle = pos.y + height / 2;
+    const auto shade = [&](int light) {
+        return IM_COL32(light, light, light, enabled ? 255 : 130);
+    };
+    if (chosen)
+        draw->AddRectFilledMultiColor(pos, ImVec2(pos.x + width, pos.y + height),
+                                      IM_COL32(150, 16, 10, 120), IM_COL32(150, 16, 10, 0),
+                                      IM_COL32(150, 16, 10, 0), IM_COL32(150, 16, 10, 120));
+    float from = right;
+    std::string_view text = value ? value : "";
+    if (text.ends_with(">") && !text.starts_with("<")) {
+        const float s = 5 * scale;
+        draw->AddTriangleFilled(ImVec2(right - s, middle - s), ImVec2(right - s, middle + s),
+                                ImVec2(right + s * 0.4f, middle),
+                                chosen ? IM_COL32(255, 170, 60, 255) : IM_COL32(150, 30, 30, 255));
+        from = right - 2 * s;
+        text = text.substr(0, text.find_last_not_of(" >") + 1);
+        if (!text.empty()) {
+            const std::string shown(text);
+            from -= menu_skin.width(shown.c_str(), Face::Value, kValue * scale) + 4 * scale;
+            menu_skin.draw(shown.c_str(), Face::Value, kValue * scale, from,
+                           middle - MenuSkin::height(Face::Value) * kValue * scale / 2,
+                           shade(chosen || bright ? 255 : 175));
+        }
+    } else if (!text.empty()) {
+        const bool turns = text.size() > 4 && text.starts_with("< ") && text.ends_with(" >");
+        if (turns)
+            text = text.substr(2, text.size() - 4);
+        const std::string shown(text);
+        const float s = 4 * scale, arrows = turns ? 14 * scale : 0;
+        const float wide = menu_skin.width(shown.c_str(), Face::Value, kValue * scale);
+        from = right - wide - arrows;
+        menu_skin.draw(shown.c_str(), Face::Value, kValue * scale, from,
+                       middle - MenuSkin::height(Face::Value) * kValue * scale / 2,
+                       shade(chosen || bright ? 255 : 175));
+        if (turns) {
+            const auto colour = chosen ? IM_COL32_WHITE : IM_COL32(140, 140, 140, 255);
+            const float a = from - 8 * scale, b = right - 6 * scale;
+            draw->AddTriangle(ImVec2(a, middle - s), ImVec2(a, middle + s), ImVec2(a - s, middle),
+                              colour, scale);
+            draw->AddTriangle(ImVec2(b, middle - s), ImVec2(b, middle + s), ImVec2(b + s, middle),
+                              colour, scale);
+            from = a - s;
+        }
+    }
+    const auto face = chosen ? Face::Chosen : Face::Row;
+    // A long name makes its letters smaller rather than running into the value.
+    const float room = from - pos.x - 2 * pad;
+    const float wide = menu_skin.width(label, face, kLabel * scale);
+    const float size = wide > room && room > 0 ? std::max(0.5f, room / wide) : 1.0f;
+    draw->PushClipRect(pos, ImVec2(std::max(pos.x, from), pos.y + height), true);
+    menu_skin.draw(label, face, kLabel * size * scale, pos.x + pad,
+                   middle - MenuSkin::height(face) * kLabel * size * scale / 2, shade(255));
+    draw->PopClipRect();
+}
+
+}  // namespace
+
 RowResult MenuNavigation::row(const char* id, const char* label, float scale, const char* value,
                               bool bright, RowKind kind, bool enabled) {
     const auto uid = ImGui::GetID(id);
@@ -135,13 +205,19 @@ RowResult MenuNavigation::row(const char* id, const char* label, float scale, co
             ImGui::SetScrollHereY(pos.y < draw->GetClipRectMin().y ? 0.0f : 1.0f);
         }
         reveal_ = false;
-        draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
-                            ImGui::GetColorU32(ImGuiCol_Header));
+        if (!menu_skin)
+            draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
+                                ImGui::GetColorU32(ImGuiCol_Header));
+    }
+    if (menu_skin) {
+        draw_dressed(draw, pos, width, height, scale, label, value, result.selected, bright,
+                     enabled);
+        return result;
     }
     const float pad = 10.0f * scale;
     const float y = pos.y + (height - ImGui::GetTextLineHeight()) * 0.5f;
-    const auto dim = IM_COL32(148, 158, 179, 255);
-    const auto normal = IM_COL32(224, 232, 245, 255);
+    const auto dim = IM_COL32(130, 130, 130, 255);
+    const auto normal = IM_COL32(225, 228, 228, 255);
     const float right = pos.x + width - pad;
     const float value_x = value && *value ? right - ImGui::CalcTextSize(value).x : right;
     // Long USB product names must not cover the selected-device marker.
@@ -155,16 +231,16 @@ RowResult MenuNavigation::row(const char* id, const char* label, float scale, co
     draw->PopClipRect();
     if (value && *value) {
         const auto color = !enabled          ? dim
-                           : bright          ? IM_COL32(255, 230, 96, 255)
+                           : bright          ? IM_COL32(255, 180, 70, 255)
                            : result.selected ? normal
-                                             : IM_COL32(170, 200, 240, 255);
+                                             : IM_COL32(175, 190, 190, 255);
         draw->AddText(ImVec2(value_x, y), color, value);
     }
     return result;
 }
 
 void MenuNavigation::end() {
-    // Commit pointer motion after drawing so there can never be two blue rows.
+    // Commit pointer motion after drawing so there can never be two chosen rows.
     if (pointed_)
         selected_ = pointed_;
     if (std::ranges::find(next_, selected_) == next_.end()) {

@@ -29,9 +29,6 @@ constexpr float kText = 35.3f;
 constexpr std::uint32_t kQuiet = 0xffb0b0b0u;
 constexpr int kMostGames = 3;
 constexpr std::size_t kLongest = 21, kLongestName = 10;  // an address with its port
-// What a controller turns through: the letters of a code.
-constexpr std::string_view kLetters = "ABCDEFGHJKLMNPRSTVWXYZ0123456789";
-
 constexpr std::string_view kNameLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ";
 
 std::string typed;  // on the way to being a code; no part of the game
@@ -43,32 +40,68 @@ void middle(const Ctx& c, Memory& m, const std::string& s, float y, std::uint32_
     draw_small(c, m, s.c_str(), (640 - small_width(s.c_str())) / 2, y, kText, colour);
 }
 
-// The small letters, larger. Dots are drawn: the disc's font has none.
-float big_width(const std::string& s, float scale) {
-    float width = 0;
-    for (const char ch : s) {
-        const char one[2]{ch, 0};
-        width += ch == '.' || ch == ':' ? 6 * scale : small_width(one) * scale;
+// The letters of a code: the large lettering has these.
+constexpr std::string_view kLetters = "ABCDEFGHIKLMNOPRSTUVWXY";
+// In the middle of x.
+void code_letter(const Ctx& c, Memory& m, char ch, float x, float y, float scale) {
+    if (const auto p = menu_letter(ch, 9)) {
+        const auto w = static_cast<float>(p->w), h = static_cast<float>(p->h);
+        draw_part(c, m, *p, {0, 0, w, h}, {x - w * scale / 2, y, x + w * scale / 2, y + h * scale},
+                  kText, kWhite, true);
     }
-    return width;
 }
-void big(const Ctx& c, Memory& m, const std::string& s, float y, float scale) {
-    float x = (640 - big_width(s, scale)) / 2;
-    for (const char ch : s) {
-        const float dot = 3 * scale;
-        if (ch == '.' || ch == ':') {
-            rectangle(c, m, x, y + 12 * scale, x + dot, y + 12 * scale + dot, kText, kWhite);
-            if (ch == ':')
-                rectangle(c, m, x, y + 5 * scale, x + dot, y + 5 * scale + dot, kText, kWhite);
-            x += 6 * scale;
+
+// A code on its plate, in groups of four. `slots` shows where letters are still to come.
+constexpr std::size_t kGroup = 4;
+void code_plate(const Ctx& c, Memory& m, const std::string& code, std::size_t slots, float y,
+                bool typing) {
+    std::string letters;
+    for (const char ch : code)
+        if (ch != '-' && ch != ' ')
+            letters += ch;
+    slots = std::max(slots, letters.size());
+    constexpr float kTall = 64, kGap = 20;
+    const float pitch = slots > 2 * kGroup ? 38.0f : 46.0f,
+                scale = slots > 2 * kGroup ? 1.5f : 1.8f;
+    const float width = pitch * static_cast<float>(slots) +
+                        kGap * static_cast<float>((slots + kGroup - 1) / kGroup - 1);
+    const float left = 320 - width / 2, plate = left - 18;
+    rectangle(c, m, plate, y, 640 - plate, y + kTall, kText + 0.03f, 0xb0100404u);
+    for (const float edge : {y, y + kTall - 2})
+        rectangle(c, m, plate, edge, 640 - plate, edge + 2, kText + 0.02f, 0xffa01810u);
+    for (std::size_t i = 0; i < slots; ++i) {
+        const float x =
+            left + pitch * (static_cast<float>(i) + 0.5f) + kGap * static_cast<float>(i / kGroup);
+        if (i < letters.size())
+            code_letter(c, m, letters[i], x, y + (kTall - 24 * scale) / 2, scale);
+        if (!typing)
             continue;
-        }
-        const char one[2]{ch, 0};
-        if (const auto* p = find_picture(picture_key(kSmallLetters, ch))) {
-            const auto w = static_cast<float>(p->w), h = static_cast<float>(p->h);
-            draw_part(c, m, *p, {0, 0, w, h}, {x, y, x + w * scale, y + h * scale}, kText);
-        }
-        x += small_width(one) * scale;
+        const bool now = i + 1 == std::max<std::size_t>(letters.size(), 1);
+        if (!now || session.online_clock / 15 % 2 == 0)
+            rectangle(c, m, x - pitch * 0.36f, y + kTall - 9, x + pitch * 0.36f, y + kTall - 6,
+                      kText,
+                      now                  ? kWhite
+                      : i < letters.size() ? 0xffa01810u
+                                           : 0xff505050u);
+    }
+}
+
+// Names and addresses, in the slanted font of the PS2's results: 16 characters a row from space on.
+constexpr float kCell = 26, kSlantedStep = 15;
+float slanted_width(const std::string& s, float scale) {
+    return kSlantedStep * scale * static_cast<float>(s.size());
+}
+void slanted(const Ctx& c, Memory& m, const std::string& s, float y, float scale) {
+    const auto* p = find_picture(picture_key(kOptionArt, 201));
+    if (!p)
+        return;
+    float x = (640 - slanted_width(s, scale)) / 2;
+    for (const char ch : s) {
+        const int n = ch - ' ';
+        const float u = kCell * static_cast<float>(n % 16), v = kCell * static_cast<float>(n / 16);
+        draw_part(c, m, *p, {u, v, u + kCell, v + kCell},
+                  {x, y, x + kCell * scale, y + kCell * scale}, kText, kWhite, true);
+        x += kSlantedStep * scale;
     }
 }
 
@@ -204,12 +237,16 @@ void typing_page(const Ctx& c, Memory& m, std::uint32_t keys) {
     middle(c, m, naming ? "Type your name" : "Type the code of the player who hosts", 140);
     if (naming && typed.empty())
         middle(c, m, online_name(), 208, kQuiet);
-    const bool blink = session.online_clock / 15 % 2 == 0;
-    const float scale = typed.size() > 11 ? 1.5f : 2.5f, width = big_width(typed, scale);
-    big(c, m, typed, 190, scale);
-    if (blink)
-        rectangle(c, m, 320 + width / 2 + 2, 190 + 17 * scale, 320 + width / 2 + 16,
-                  190 + 17 * scale + 3, kText, kWhite);
+    if (!naming && typed.find_first_not_of("ABCDEFGHIKLMNOPRSTUVWXY- ") == typed.npos) {
+        const auto given = typed.size() - static_cast<std::size_t>(std::ranges::count(typed, '-'));
+        code_plate(c, m, typed, given > 2 * kGroup ? 3 * kGroup : 2 * kGroup, 182, true);
+    } else {
+        const float scale = typed.size() > 15 ? 1.5f : 2.0f, width = slanted_width(typed, scale);
+        slanted(c, m, typed, 182, scale);
+        if (session.online_clock / 15 % 2 == 0)
+            rectangle(c, m, 320 + width / 2 + 4, 182 + 22 * scale, 320 + width / 2 + 20,
+                      182 + 22 * scale + 3, kText, kWhite);
+    }
     middle(
         c, m,
         naming ? "Keyboard  type - then Enter" : "Keyboard  type or paste with Ctrl V - then Enter",
@@ -247,11 +284,11 @@ void room_page(const Ctx& c, Memory& m, std::uint32_t keys, const dream::boot::O
         session.online_copied = chosen == kCopyRow ? 60 : 0;
     }
     if (host && !v.code.empty()) {
-        middle(c, m, "Give this code to the other player", 116);
-        big(c, m, v.code, 144, 2.5f);
+        middle(c, m, "Give this code to the other player", 124);
+        code_plate(c, m, v.code, 0, 150, false);
     }
     if (host && !v.router.empty())
-        middle(c, m, v.router, v.code.empty() ? 150.0f : 206.0f, kQuiet);
+        middle(c, m, v.router, v.code.empty() ? 150.0f : 224.0f, kQuiet);
     const std::string dots(static_cast<std::size_t>(session.online_clock / 20 % 4), '-');
     const auto& other = v.names[host ? 1 : 0];
     std::string now;
@@ -267,15 +304,15 @@ void room_page(const Ctx& c, Memory& m, std::uint32_t keys, const dream::boot::O
         --session.online_copied;
         now = "Copied";
     }
-    middle(c, m, now, 246);
+    middle(c, m, now, 252);
     if (together && v.ping >= 0)
-        middle(c, m, std::to_string(v.ping) + " ms", 268, kQuiet);
+        middle(c, m, std::to_string(v.ping) + " ms", 274, kQuiet);
     else if (!together)
-        middle(c, m, dots, 268, kQuiet);
+        middle(c, m, dots, 274, kQuiet);
     if (host)
         middle(c, m, "Both play by your game options", 420, kQuiet);
     for (std::size_t i = 0; i < rows.size(); ++i)
-        line(c, m, rows[i], 310.0f + 40.0f * static_cast<float>(i), static_cast<int>(i) == row);
+        line(c, m, rows[i], 316.0f + 40.0f * static_cast<float>(i), static_cast<int>(i) == row);
 }
 
 // HNK_ONLINE="state host code ping": the host program's answers, for pictures without a network.
@@ -285,7 +322,7 @@ dream::boot::OnlineView look() {
     if (script) {
         v.state = static_cast<OnlineState>(script[0] - '0');
         v.host = script[2] == '1';
-        v.code = v.host ? "K7RF-3XN" : "";
+        v.code = v.host ? "KRMT-BXAV" : "";
         v.ping = 24;
         v.games = {{"", "JOE"}};
         v.names[0] = "JOE";

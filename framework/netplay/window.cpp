@@ -327,6 +327,7 @@ std::unique_ptr<boot::Live> start_window(render::Window& host, const SessionProf
     // The match reads the local settings without migrating or saving them.
     const auto make_live = [&] {
         auto candidate = std::make_unique<boot::Live>(host);
+        candidate->imgui.set_theme(session.game.menu_theme);
         candidate->imgui.set_crop(session.game.crop);
         candidate->imgui.set_match_mode(session.crop_enabled);
         candidate->imgui.set_game_menu(title, {});

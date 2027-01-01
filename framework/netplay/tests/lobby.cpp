@@ -762,14 +762,14 @@ TEST_CASE("a room code holds the address, and a mistyped one is noticed") {
     for (const Endpoint& e :
          {Endpoint{"203.0.113.7"}, Endpoint{"8.8.4.4", 50123}, Endpoint{"192.168.1.20", 7998}}) {
         const auto code = code_of(e);
-        CHECK(code.size() == (e.port == kUsualPort ? 8 : 11));
+        CHECK(code.size() == (e.port == kUsualPort ? 9 : 14));
         const auto back = read_code(code);
         REQUIRE(back);
         CHECK(back->ip == e.ip);
         CHECK(back->port == e.port);
         int missed = 0, tried = 0;
         for (std::size_t i = 0; i < code.size(); ++i)
-            for (const char other : std::string_view("0123456789ABCDEFGHJKLMNPRSTVWXYZ")) {
+            for (const char other : std::string_view("ABCDEFGHIKLMNOPRSTUVWXY")) {
                 auto wrong = code;
                 if (wrong[i] == '-' || wrong[i] == other)
                     continue;
@@ -778,12 +778,11 @@ TEST_CASE("a room code holds the address, and a mistyped one is noticed") {
                 missed += read_code(wrong).has_value();
             }
         MESSAGE(code << ": " << missed << " of " << tried << " single mistakes pass");
-        CHECK(missed * 3 < tried);
+        CHECK(missed * 8 < tried);
     }
     // As people write them.
     auto low = code_of({"203.0.113.7"});
-    for (auto& ch : low)
-        ch = ch == '-' ? ' ' : ch == '0' ? 'o' : static_cast<char>(std::tolower(ch));
+    for (auto& ch : low) ch = ch == '-' ? ' ' : static_cast<char>(std::tolower(ch));
     REQUIRE(read_code(low));
     CHECK(read_code(low)->ip == "203.0.113.7");
     CHECK(read_code("192.168.1.20")->port == kUsualPort);

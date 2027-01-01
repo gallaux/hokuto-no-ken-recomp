@@ -23,6 +23,7 @@
 | `menu/dev_menu.cpp` | the developers' menu and the debug pages of a fight |
 | `menu/wide.cpp` | widescreen |
 | `menu/pictures.cpp` | draws PS2 pictures with the game's own routine |
+| `menu/tab_theme.cpp` | the lettering and headings of the Tab key's menu, from the PS2 files |
 | `online/screen.cpp` | the pages of VS ONLINE |
 | `online/match.cpp` | what an online match needs from the game: whose buttons, whose settings, when it is over |
 | `menu/testing.cpp` | hooks for tests |

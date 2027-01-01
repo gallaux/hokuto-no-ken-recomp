@@ -181,6 +181,9 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
             live.update_presentation();
         if (act.video_filter)
             live.set_video_filter(*act.video_filter);
+        if (act.screen_mode)
+            display_step[kScreenSetting] =
+                *act.screen_mode ? *act.screen_mode - display_now[kScreenSetting] : kToWindow;
         if (act.live_patch)
             patches.request_live_change(act.live_patch->first, act.live_patch->second);
         if (arcade && act.arcade_setting)

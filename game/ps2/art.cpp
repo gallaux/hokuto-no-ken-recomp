@@ -149,9 +149,13 @@ void fill_marked(std::span<std::uint32_t> pixels, std::size_t width) {
 class Art final : public Patch {
 public:
     Art()
-        : Patch({"ps2_art", "PS2 artwork",
+        : Patch({"ps2_art",
+                 "PS2 artwork",
                  "Use the cleaner PS2 stage backgrounds, portraits and colours.",
-                 dream::MenuOption::toggle(true)}) {}
+                 dream::MenuOption::toggle(true),
+                 false,
+                 {},
+                 dream::PatchPage::Display}) {}
     ~Art() override {
         if (enabled_ && (hits_ || misses_))
             std::printf(

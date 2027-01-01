@@ -205,7 +205,7 @@ public:
                              : dream::MenuOption::choice(kEditionNames),
                  false,
                  {},
-                 dream::PatchPage::Patches,
+                 dream::PatchPage::Game,
                  false,
                  true}) {}
     ~EditionPatch() override { console_edition = dream::boot::coin_is_button = false; }
@@ -252,10 +252,17 @@ public:
 class KenohPatch final : public dream::boot::Patch {
 public:
     KenohPatch()
-        : Patch({"playable_kenoh", "Playable Ken-Oh",
-                 "Press Start on Raoh at the character select. PS2 strength. The Console edition "
-                 "has its own switch: Option, Extra.",
-                 dream::MenuOption::toggle(true)}) {}
+        : Patch({"playable_kenoh",
+                 "Playable Ken-Oh",
+                 "Press Start on Raoh at the character select. PS2 strength.",
+                 dream::MenuOption::toggle(true),
+                 false,
+                 {},
+                 dream::PatchPage::Game,
+                 false,
+                 false,
+                 "edition",
+                 1}) {}
     ~KenohPatch() override { kenoh_enabled = false; }
     bool configure(int value, const dream::boot::PatchOptions&) override {
         return kenoh_enabled = value != 0;
@@ -265,11 +272,18 @@ public:
 class WarningPatch final : public dream::boot::Patch {
 public:
     WarningPatch()
-        : Patch(
-              {"skip_warning", "Skip warning screen",
-               "Start without the Japanese arcade machine's warning. It only exists in the Arcade "
-               "edition in Japanese.",
-               dream::MenuOption::toggle(true)}) {}
+        : Patch({"skip_warning",
+                 "Skip warning screen",
+                 "Start without the Japanese arcade machine's warning, which only its Japanese "
+                 "version shows.",
+                 dream::MenuOption::toggle(true),
+                 false,
+                 {},
+                 dream::PatchPage::Game,
+                 false,
+                 false,
+                 "edition",
+                 1}) {}
     ~WarningPatch() override { skip_warning = true; }
     bool configure(int value, const dream::boot::PatchOptions&) override {
         return skip_warning = value != 0;

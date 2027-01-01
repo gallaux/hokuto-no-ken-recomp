@@ -204,9 +204,13 @@ private:
 class Music final : public Patch {
 public:
     Music()
-        : Patch({"ps2_music", "PS2 music",
+        : Patch({"ps2_music",
+                 "PS2 music",
                  "Play the 48 kHz stereo PS2 soundtrack instead of the arcade's mono version.",
-                 dream::MenuOption::toggle(true)}) {}
+                 dream::MenuOption::toggle(true),
+                 false,
+                 {},
+                 dream::PatchPage::Sound}) {}
     ~Music() override {
         if (dream::aica::Mixer::source == &source_)
             dream::aica::Mixer::source = nullptr;
@@ -231,10 +235,17 @@ private:
 class AlternateMixes final : public Patch {
 public:
     AlternateMixes()
-        : Patch({"ps2_alternate_mixes", "PS2 alternate mixes",
-                 "Two songs were remixed for the PS2. Off keeps the arcade mixes. Needs PS2 music. "
-                 "The Console edition has its own switch: Option, Sound Settings.",
-                 dream::MenuOption::toggle(false)}) {}
+        : Patch({"ps2_alternate_mixes",
+                 "PS2 alternate mixes",
+                 "Two songs were remixed for the PS2. Off keeps the arcade mixes. Needs PS2 music.",
+                 dream::MenuOption::toggle(false),
+                 false,
+                 {},
+                 dream::PatchPage::Sound,
+                 false,
+                 false,
+                 "edition",
+                 1}) {}
     bool configure(int value, const PatchOptions&) override {
         g_ps2_mixes = value != 0;
         return g_ps2_mixes;

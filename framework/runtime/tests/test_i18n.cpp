@@ -10,7 +10,7 @@ TEST_CASE("i18n: defaults to English and switches across built-in locales") {
     dream::i18n::Catalog cat;
     CHECK(cat.language() == "en");
     CHECK(cat.language_name() == "English");
-    CHECK(std::string(cat.tr("menu.sys_input")) == "System Input");
+    CHECK(std::string(cat.tr("menu.sys_input")) == "System Keys");
     CHECK(cat.format("combo.slot", {"2"}) == "Combo 2");
 
     REQUIRE(cat.set_language("zh_cn"));
@@ -69,7 +69,7 @@ TEST_CASE("i18n: external TOML file adds a new locale and falls back to en for m
     CHECK(std::string(cat.tr("menu.sys_input")) == "システム入力");
     CHECK(std::string(cat.tr("game.score")) == "Score");
     // Missing key falls back to built-in English.
-    CHECK(std::string(cat.tr("menu.game_input")) == "Game Input");
+    CHECK(std::string(cat.tr("menu.game_input")) == "Player Buttons");
 
     std::error_code ec;
     fs::remove(tmp, ec);

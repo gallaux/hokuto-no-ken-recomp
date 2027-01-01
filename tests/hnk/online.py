@@ -20,7 +20,7 @@ PADS = {f'SDL_{n}': '0' for n in ('XINPUT_ENABLED', 'JOYSTICK_HIDAPI', 'JOYSTICK
 MENU = ['start@200', 'start@700', 'down@800', 'down@830', 'down@860', 'a@900']
 HOST = MENU + ['a@970', 'a@1420']                      # HOST A GAME, later START
 FOUND = MENU + ['down@1050', 'down@1080', 'down@1110', 'a@1140']    # the game this network lists
-LETTERS = 'ABCDEFGHJKLMNPRSTVWXYZ0123456789'           # as a controller goes through them
+LETTERS = 'ABCDEFGHIKLMNOPRSTUVWXY'                    # as a controller goes through them
 FIGHT = 'mash@150-2300'
 LEAVE = ','.join(f'start@{at},up@{at + 30},a@{at + 60}' for at in (2400, 2600, 2800))
 QUICK = {'HNK_ROUND_FRAMES': '300'}
@@ -28,16 +28,16 @@ QUICK = {'HNK_ROUND_FRAMES': '300'}
 
 def code_for(ip, port):
     """The same sums as framework/netplay/room_code.cpp, written apart from it."""
-    digits = '0123456789ABCDEFGHJKLMNPRSTVWXYZ'
     usual, value = port == 7997, 0
     for part in ip.split('.'):
         value = value << 8 | int(part)
-    length, bits = (7, 32) if usual else (10, 48)
+    length, bits = (8, 32) if usual else (12, 48)
     if not usual:
         value = value << 16 | port
     value ^= 0x3b94d1e7a26c & (1 << bits) - 1
-    value |= ((value * 0x9e3779b97f4a7c15 & (1 << 64) - 1) >> 40 & (1 << length * 5 - bits) - 1) << bits
-    return ''.join(digits[value >> 5 * (length - 1 - i) & 31] for i in range(length))
+    count = len(LETTERS) ** length >> bits
+    value = value * count + ((value * 0x9e3779b97f4a7c15 & (1 << 64) - 1) >> 32) % count
+    return ''.join(LETTERS[value // len(LETTERS) ** i % len(LETTERS)] for i in range(length))
 
 
 def typing(code):
@@ -45,8 +45,8 @@ def typing(code):
     keys, at = MENU + ['down@970', 'a@1010'], 1070
     for i, letter in enumerate(code):
         steps = LETTERS.index(letter)
-        first = 'down' if steps <= 16 else 'up'
-        turns = steps if first == 'down' else 32 - steps
+        first = 'down' if steps <= len(LETTERS) // 2 else 'up'
+        turns = steps if first == 'down' else len(LETTERS) - steps
         if i:
             keys.append(f'right@{at}')
             at += 12

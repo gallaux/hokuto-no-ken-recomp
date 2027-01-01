@@ -30,7 +30,7 @@ inline bool tests_hidden() {
 using PlayerName = std::array<char, 12>;
 PlayerName clean_name(std::string_view text);
 
-// A short code in place of the host's address: "ABCD-EFG" for the usual port, "ABCDE-FGHJK" for
+// A short code in place of the host's address: "ABCD-EFGH" for the usual port, "ABCD-EFGH-IKLM" for
 // another. The address is all it holds, so no server is needed to find the game, and whoever has
 // the code has the address.
 std::string code_of(const Endpoint& where);

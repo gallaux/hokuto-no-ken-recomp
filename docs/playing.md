@@ -17,7 +17,7 @@ These are the PS2's buttons. Change them in **OPTION > KEY CONFIG**, also from t
 In menus a controller's bottom button confirms and the right one goes back. The game tells you which buttons it means, with the signs of the
 controller you hold.
 
-**Tab** opens the engine's settings, save states among them. The game waits while it is open. **F11** is full screen.
+**Tab** opens a menu over the game, which waits meanwhile: GAME (edition, speed), CONTROLS, DISPLAY, SOUND, and save states. **F11** is full screen.
 
 ### Controllers
 
