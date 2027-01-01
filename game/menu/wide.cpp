@@ -696,6 +696,15 @@ void widen(Frame& frame, std::uint32_t scene) {
                 for (const auto& p : pieces)
                     for (auto& c : corners(frame, p))
                         c.x += run.x0 + run.x1 < 640 ? -107.0f : 107.0f;
+            // Raoh's portrait at the character select, the only one of 46 pieces, and its shadow of
+            // 34: cut off three short of the wide picture's edge, where the other nine go past it.
+            const long layer = std::lround(depth * 1e9f);
+            const bool on_left = layer == 66693 || layer == 66697,
+                       on_right = layer == 66684 || layer == 66688;
+            if (scene == kSelect && (on_left || on_right) && run.y1 - run.y0 > 250 &&
+                run.count == (layer == 66693 || layer == 66684 ? 46u : 34u))
+                for (const auto& p : pieces)
+                    for (auto& c : corners(frame, p)) c.x += on_left ? -4.0f : 4.0f;
             if (scene == kVersus && repeat_clouds(frame, list, run, out)) {
                 out.insert(out.end(), pieces.begin(), pieces.end());
                 continue;
