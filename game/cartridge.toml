@@ -1,0 +1,53 @@
+# Raw cartridge layout for Hokuto no Ken / Fist of the North Star (AX1901).
+# Key and layout follow MAME dc_atomiswave.cpp (ROM_START fotns).
+key = 0xC2
+payload_offset = 0x100
+payload_size = 0x30EFE0
+
+[[chips]]
+name = "ax1901p01.ic18"
+offset = 0x00000000
+size = 0x00800000
+crc32 = 0xA06998B0
+
+[[chips]]
+name = "ax1901m01.ic11"
+offset = 0x01000000
+size = 0x01000000
+crc32 = 0xFF5A1642
+
+[[chips]]
+name = "ax1902m01.ic12"
+offset = 0x02000000
+size = 0x01000000
+crc32 = 0xD9AAE8A9
+
+[[chips]]
+name = "ax1903m01.ic13"
+offset = 0x03000000
+size = 0x01000000
+crc32 = 0x1711B23D
+
+[[chips]]
+name = "ax1904m01.ic14"
+offset = 0x04000000
+size = 0x01000000
+crc32 = 0x443BFB26
+
+[[chips]]
+name = "ax1905m01.ic15"
+offset = 0x05000000
+size = 0x01000000
+crc32 = 0xEB1CADA0
+
+[[chips]]
+name = "ax1906m01.ic16"
+offset = 0x06000000
+size = 0x01000000
+crc32 = 0xFE6DA168
+
+[[chips]]
+name = "ax1907m01.ic17"
+offset = 0x07000000
+size = 0x01000000
+crc32 = 0x9D3A0520

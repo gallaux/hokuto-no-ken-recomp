@@ -1,0 +1,51 @@
+[game]
+id = "hnk"
+title = "Hokuto no Ken"
+executable = "hnk"
+region = "JP"
+
+[binary]
+path = "../local/extracted/hnk_payload.bin"
+load_address = 0x8c010000
+link_address = 0x8c010000
+entry = 0x8c010000
+
+[functions]
+# Reached only through function-pointer tables; found by a table scan and by running.
+extra = [
+  0x8C0358E4,
+  0x8C0AE5A0,
+  0x8C16FA04,
+  0x8C170080,
+  0x8C170380,
+  0x8C170660,
+  0x8C170900,
+  0x8C171180,
+  0x8C171400,
+]
+
+[atomiswave]
+cart = "../local/rom"
+flash = "../local/nvram/aw_flash.bin"
+
+# Interrupt stubs the program copies below its load address at boot.
+[[relocations]]  # RAM 0x8c00007c reproduces image 0x8c1843bc for 52 bytes
+  source = 0x8C1843BC
+  size = 0x34
+  dest = 0x8C00007C
+  [[relocations]]  # RAM 0x8c00f400 reproduces image 0x8c17af54 for 52 bytes
+  source = 0x8C17AF54
+  size = 0x34
+  dest = 0x8C00F400
+  [[relocations]]  # RAM 0x8c00f500 reproduces image 0x8c17aec0 for 60 bytes
+  source = 0x8C17AEC0
+  size = 0x3C
+  dest = 0x8C00F500
+  [[relocations]]  # RAM 0x8c00f800 reproduces image 0x8c17aec0 for 60 bytes
+  source = 0x8C17AEC0
+  size = 0x3C
+  dest = 0x8C00F800
+  [[relocations]]  # RAM 0x8c00fa00 reproduces image 0x8c17aef8 for 80 bytes
+  source = 0x8C17AEF8
+  size = 0x50
+  dest = 0x8C00FA00

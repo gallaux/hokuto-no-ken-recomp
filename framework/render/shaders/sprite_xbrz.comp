@@ -1,0 +1,7 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "sprite_vulkan.inc"
+#include "sprite_xbrz.inc"
+
+void main() { scale_sprite(gl_GlobalInvocationID.xy); }

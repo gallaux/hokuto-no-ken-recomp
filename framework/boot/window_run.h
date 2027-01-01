@@ -1,0 +1,82 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "boot/arcade_settings.h"
+#include "boot/boot_video.h"
+#include "boot/boot_window.h"
+#include "boot/memory_slot.h"
+#include "boot/slot_store.h"
+
+namespace dream::boot {
+struct BootMachine;
+struct BootOptions;
+struct BootProfile;
+struct BootSession;
+struct GameProfile;
+struct GuestRun;
+class SequenceCapture;
+
+// One renderer lifetime per boot. Only the event loop and the guest worker
+// use this state, and both have stopped before it is destroyed.
+class WindowRun {
+public:
+    WindowRun(BootSession& s, BootMachine& m, Patches& p, const GameProfile& g,
+              const BootOptions& o, SequenceCapture* capture = nullptr)
+        : session(s), machine(m), patches(p), game(g), opt(o), sequence(capture) {}
+    ~WindowRun();
+    bool open(const BootProfile& profile);
+    void run(GuestRun& guest, std::uint32_t entry);
+    void report_timing();
+    void close();
+
+private:
+    void attach();
+    void detach();
+    void render_stream(const std::vector<std::uint32_t>& stream);
+    void vblank();
+    void update_audio_levels();
+    void service_slot(std::uint32_t& next_pc);
+    SlotNotice save_slot(unsigned number, std::uint32_t next_pc);
+    SlotNotice load_slot(unsigned number, std::uint32_t& next_pc);
+    void sample_input();
+    void pace();
+    void measure_vblank(std::uint64_t frame);
+
+    BootSession& session;
+    BootMachine& machine;
+    Patches& patches;
+    const GameProfile& game;
+    const BootOptions& opt;
+    SequenceCapture* sequence;
+
+    std::unique_ptr<ArcadeSettings> arcade;
+    std::unique_ptr<Live> live;
+    VideoQueue video;
+    VideoSnapshots snapshots;
+    std::unique_ptr<MemorySlot> slot;
+    unsigned cached_slot = 0;
+    std::unique_ptr<SlotStore> store;
+    WindowRunState window_state;
+    bool restart_renderer = false;
+    bool attached = false;
+    bool sampled_this_vblank = false;
+    bool audio_monitor = false;
+    std::uint64_t last_underflows = 0, last_dropped = 0;
+    std::function<void(const std::vector<std::uint32_t>&)> previous_render;
+    std::function<void()> previous_vblank;
+    std::function<void()> previous_maple_read;
+
+    using HostClock = std::chrono::steady_clock;
+    HostClock::duration paused_for{};
+    std::uint64_t paced_cycles = 0;  // the guest time up to here has been stretched to the chosen speed
+    int sound_speed = 100;
+    HostClock::time_point first_measured{}, last_measured{};
+    std::uint64_t first_cycles = 0, last_cycles = 0;
+    std::vector<double> logic_intervals;
+};
+}  // namespace dream::boot

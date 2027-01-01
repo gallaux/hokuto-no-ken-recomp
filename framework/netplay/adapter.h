@@ -1,0 +1,49 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+#include "dream/runtime/menu_option.h"
+#include "netplay/compatibility.h"
+
+namespace dream::netplay {
+// Protocol 2 sends these values when peers agree on a confirmed boundary.
+// Both starts suspend prediction and runahead during the load. The game
+// selects whether to resume remote input prediction after the matching End.
+enum class Load : std::uint8_t { None = 0, Begin = 1, BeginNoPrediction = 2, End = 3 };
+
+// Protocol 2 has two 32-bit game values. Their wire order and semantics belong
+// to the port's rules revision. Keep all descriptors alive for the session.
+using RuleValues = std::array<std::uint32_t, 2>;
+struct RoomRule {
+    const char* key;    // Command-line name without "--", also used in diagnostics.
+    const char* label;  // Translation key registered by the game.
+    MenuOption option;
+};
+using RuleList = std::span<const RoomRule>;
+
+struct Adapter {
+    Load (*take_load)() = nullptr;
+    std::span<const std::string_view> enabled_patches{};
+    Compatibility compatibility{};
+    // SPG latches VBlankOut 0 before the first wrap. The driver needs that
+    // preceding latch as its initial rollback snapshot.
+    static constexpr unsigned earliest_step = 1;
+    unsigned first_step = earliest_step;
+    bool crop_enabled = false;
+    RuleList rules{};
+    // Called once on the guest thread before a negotiated cold boot.
+    void (*set_rules)(const RuleValues&) = nullptr;
+    // The inputs of a step as they are latched, for what the arcade pad has no room for (bits 17 on).
+    void (*latch)(const std::array<std::uint32_t, 2>&) = nullptr;
+    // Buttons held while each side starts up alone, unseen, before first_step.
+    std::uint16_t (*boot_buttons)(std::uint64_t vblank) = nullptr;
+    // The game was left from its own menus: on both sides, or so far on this one.
+    bool (*finished)() = nullptr;
+    bool (*leaving)() = nullptr;
+    // Local verification and loopback may exercise a later point in the game.
+    unsigned verification_step = 0;
+    unsigned local_start() const { return verification_step ? verification_step : first_step; }
+};
+}  // namespace dream::netplay

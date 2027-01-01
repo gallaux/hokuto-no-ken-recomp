@@ -1,0 +1,118 @@
+// AICA sound generation (WP2.5, second half): the 64 channels (PCM/ADPCM/noise streaming with
+// loops, amplitude and filter envelopes, LFOs, panning and send levels), the effects DSP and the
+// final mix to 16-bit stereo at 44.1 kHz. A port of Flycast's sgc_if.cpp and dsp_interp.cpp
+// (GPL-2.0, ADR 1; the DSP interpreter descends from the Audio Overload SDK, R. Belmont and
+// R. Bannister). Integer fixed-point throughout, with lookup tables generated once
+// (tools/aica/gen_tables.py), so the output is bit-identical on every host (ADR 16).
+//
+// The mixer works directly on the AICA register bytes (channel slots at 0x0000, common block at
+// 0x2800, DSP data at 0x3000) and on sound RAM; the Aica class calls it on register writes, on
+// reads of the monitor registers and once per sample.
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <functional>
+
+#include "dream/runtime/audio_levels.h"
+
+namespace dream {
+class Checkpoint;
+}
+
+namespace dream::aica {
+
+// Local saves use the original envelope. Core 4 and early performance builds
+// append a four-byte cache word to each envelope.
+enum class EnvelopeLayout { Compact, WithRate };
+
+// Host-only source that can stand in for one ADPCM channel's decoded sample. Called on the guest
+// thread after the channel has fetched its own sample; loops, envelopes, volume and panning stay
+// with the emulated channel. Never part of a checkpoint.
+struct SampleSource {
+    virtual ~SampleSource() = default;
+    // `address` is the sound RAM byte holding the current nibble, `high` selects its upper half
+    // and `fraction` is the position towards the next sample in 1/1024ths.
+    virtual bool sample(unsigned channel, const std::uint8_t* aram, std::uint32_t address, bool high,
+                        std::uint32_t fraction, std::int32_t& left, std::int32_t& right) = 0;
+};
+
+class Mixer {
+public:
+    static inline SampleSource* source = nullptr;
+    Mixer(std::uint8_t* regs, std::uint8_t* aram) noexcept;
+    ~Mixer();
+    Mixer(const Mixer&) = delete;
+    Mixer& operator=(const Mixer&) = delete;
+    void reset();
+    void capture(Checkpoint& slot, EnvelopeLayout layout = EnvelopeLayout::Compact);
+
+    // A write landed in channel `channel`'s 0x80-byte slot at byte offset `reg` (size 1 or 2).
+    void channel_reg_written(unsigned channel, unsigned reg, unsigned size);
+    // RBP/RBL (0x2804) changed; DSP programme memory (0x3400..0x3BFF) changed.
+    void ring_buffer_written();
+    void dsp_program_written();
+    // CPU view of the live TEMP, MEMS and MIXS registers (0x4000..0x457F).
+    std::uint32_t dsp_state_read(unsigned offset, unsigned size) noexcept;
+    void dsp_state_write(unsigned offset, std::uint32_t value, unsigned size) noexcept;
+    // Refreshes the monitor registers (MIBUF at 0x2808, EG/SGC/LP at 0x2810, CA at 0x2814) before
+    // a read of `offset` (0x2808..0x2817).
+    void common_reg_read(unsigned offset, bool byte);
+    // Guest thread only. Muting keeps sample cursors and envelopes running.
+    void set_output_levels(AudioLevels levels, const AudioSources& sources) noexcept;
+    // Host-only simulation fast path (never checkpointed): skips mixing, filtering and the
+    // effects DSP while keeping channel envelopes, sample cursors, loops and LFOs advancing.
+    void set_skip_output(bool skip) noexcept { skip_output_ = skip; }
+    bool skip_output() const noexcept { return skip_output_; }
+    // Produces one stereo sample.
+    void sample(std::int16_t& left, std::int16_t& right);
+
+    // Diagnostics
+    std::uint64_t key_ons = 0, key_offs = 0, samples = 0, nonzero_samples = 0;
+    unsigned active_channels() const noexcept;
+    bool dsp_running() const noexcept { return !dsp_.stopped; }
+
+    // ---- everything below is the ported model; public for the tests ----
+    using SampleType = std::int32_t;
+    enum EgState : unsigned { kAttack = 0, kDecay1 = 1, kDecay2 = 2, kRelease = 3 };
+    enum LfoType : unsigned { kSawtooth = 0, kSquare = 1, kTriangle = 2, kRandom = 3 };
+    enum PcmsType : unsigned { kPcm16 = 0, kPcm8 = 1, kAdpcm = 2, kAdpcmStream = 3, kNoise = 4 };
+
+    union Fp22_10 {
+        struct Parts {
+            std::uint32_t fp : 10;
+            std::uint32_t ip : 22;
+        } p;
+        std::uint32_t full;
+    };
+
+    struct DspState {
+        std::int32_t TEMP[128];  // 24 bits
+        std::int32_t MEMS[32];   // 24 bits
+        std::int32_t MIXS[16];   // 20 bits
+        std::uint32_t RBP, RBL, MDEC_CT;
+        bool stopped, dirty;
+    };
+
+    struct Channel;  // defined in mixer.cpp
+    struct DspOp;    // derived MPRO decode cache, defined in mixer.cpp
+
+private:
+    std::uint8_t* regs_;
+    std::uint8_t* aram_;
+    Channel* chans_;  // 64, allocated by the constructor
+    DspOp* dsp_ops_;  // 128, derived from MPRO (not checkpointed)
+    std::uint64_t active_mask_ = 0;
+    AudioLevels levels_{}, target_{};
+    AudioSources sources_{};
+    DspState dsp_{};
+    // Derived from the programme registers. A checkpoint stores those registers already.
+    int dsp_end_ = -1;
+    bool skip_output_ = false;
+    std::int32_t& dsp_state_entry(unsigned offset) noexcept;
+    void dsp_step();
+    void channels_init();
+    void channels_free();
+};
+
+}  // namespace dream::aica
