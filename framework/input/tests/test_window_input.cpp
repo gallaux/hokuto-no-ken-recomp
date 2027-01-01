@@ -517,8 +517,14 @@ struct Unknown {
     // Asked for every time: it is opened anew once it is known.
     SDL_Joystick* pad() const { return SDL_GetJoystickFromID(id); }
     void wait(unsigned ms) {
-        for (const auto end = SDL_GetTicks() + ms; SDL_GetTicks() < end; SDL_Delay(2))
+        // One look after the time is up, however slow the computer is, and three in all.
+        bool over = false;
+        const auto end = SDL_GetTicks() + ms;
+        for (int looks = 0; !over || looks < 3; ++looks) {
+            over = SDL_GetTicks() >= end;
             REQUIRE(window.poll(false));
+            SDL_Delay(2);
+        }
     }
     void axis(int n, int value) {
         REQUIRE(SDL_SetJoystickVirtualAxis(pad(), n, static_cast<Sint16>(value)));

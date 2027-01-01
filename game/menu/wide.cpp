@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #ifdef DREAM_WITH_RENDERER
@@ -122,8 +123,8 @@ bool native::follow_fighters(Ctx& c, Memory& m) {
     return true;
 }
 
-// The computer picks moves by rules, unpacked at r5, each good for a range of distances. The far ones
-// reach across a stage, but five of Jagi's end at the width of the old picture.
+// The computer picks moves by rules, unpacked at r5, each good for a range of distances. The far
+// ones reach across a stage, but five of Jagi's end at the width of the old picture.
 bool native::computer_rule(Ctx& c, Memory& m) {
     constexpr std::uint32_t kDistance = 36;
     if (!session.wide || !is_ram(c.r[5]))
@@ -230,6 +231,44 @@ void stretch(Frame& frame, const Polygon& p) {
             c.x = kSideLeft;
         else if (c.x >= 640 - kNear && c.x < kSideRight)
             c.x = kSideRight;
+    }
+}
+
+// The lightning behind a super is one strip, a tilted ladder whose rungs go from side to side of
+// the old picture, with a texture that repeats. Longer rungs, and more of them, show more of it.
+void lengthen(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
+    const auto v = corners(frame, p);
+    if (v.size() < 4 || v.size() % 2)
+        return;
+    for (std::size_t i = 0; i < v.size(); ++i)
+        if (std::abs(v[i].x - (i % 2 ? 640.0f : 0.0f)) > 0.5f)
+            return;
+    const auto on = [](const Vertex& from, const Vertex& to, float way) {  // 0 from, 1 to
+        auto c = from;
+        for (const auto what : {&Vertex::x, &Vertex::y, &Vertex::u, &Vertex::v})
+            c.*what += (to.*what - from.*what) * way;
+        return c;
+    };
+    for (std::size_t i = 0; i < v.size(); i += 2) {
+        const auto a = v[i], b = v[i + 1];
+        v[i] = on(a, b, kSideLeft / 640);
+        v[i + 1] = on(a, b, kSideRight / 640);
+    }
+    constexpr int kMore = 3;
+    const auto last = v.size() - 2;
+    std::vector<Vertex> more;
+    for (const auto& [end, inside] : {std::pair{std::size_t{0}, std::size_t{2}}, {last, last - 2}})
+        for (int n = 0; n <= kMore; ++n)
+            for (const std::size_t side : {0, 1})
+                more.push_back(on(v[end + side], v[inside + side], static_cast<float>(-n)));
+    for (std::size_t from = 0; from < more.size(); from += more.size() / 2) {
+        auto extra = p;
+        extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+        extra.count = static_cast<std::uint32_t>(more.size() / 2);
+        extra.isp &= ~(3u << 27);  // the upper ones are laid the other way round
+        const auto part = std::span(more).subspan(from, extra.count);
+        frame.vertices.insert(frame.vertices.end(), part.begin(), part.end());
+        out.push_back(extra);
     }
 }
 
@@ -375,9 +414,21 @@ void widen(Frame& frame, std::uint32_t scene) {
                     for (auto& c : corners(frame, p))
                         c.x += run.x0 + run.x1 < 640 ? -107.0f : 107.0f;
             out.insert(out.end(), pieces.begin(), pieces.end());
+            if (fight && across)
+                for (std::size_t i = run.first; i < run.first + run.count; ++i)
+                    lengthen(frame, list[i], out);
             const float high = run.y1 - run.y0, size = (run.x1 - run.x0) * high;
-            if (fight || !run.upright)
+            if (!run.upright)
                 continue;
+            if (fight) {
+                // Stages have real art out there. What is made for the old picture has its size,
+                // and grows from its middle.
+                if (across && std::abs(run.x0 + run.x1 - 640) < kNear && run.x0 > kSideLeft &&
+                    run.y0 <= kNear && run.y1 >= 480 - kNear && run.area > 0.7f * size)
+                    for (const float edge : {run.x0, run.x1})
+                        mirror(frame, list, run, edge, 0, out);
+                continue;
+            }
             // The warning and the SEGA screen are lettering on one plain colour: that goes on. So
             // do bars, except on the character select.
             const bool plain = scene == kBootWarning || scene == kMakers;
