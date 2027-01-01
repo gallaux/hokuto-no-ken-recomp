@@ -395,6 +395,43 @@ void vary_flames(Frame& frame, std::span<const Polygon> added) {
         }
 }
 
+// The signs and sentences of a fighter's introduction, rows of tiles of 64, wait beside the old
+// picture and slide in and out. Here they wait beside the wide one, and stop where they did.
+void wait_outside(Frame& frame, std::span<const Polygon> pieces) {
+    constexpr std::array<float, 3> kRows{30, 85, 200};
+    const auto place = [&](const Polygon& p) {
+        Run one;
+        measure(one, corners(frame, p));
+        return one;
+    };
+    for (std::size_t i = 0; i < pieces.size();) {
+        const Run first = place(pieces[i]);
+        Run row = first, last = first;
+        std::size_t end = i + 1;
+        for (; end < pieces.size(); ++end) {
+            const Run next = place(pieces[end]);
+            if (std::abs(next.y0 - first.y0) > 0.5f ||
+                (std::abs(next.x0 - last.x1) > 0.5f && std::abs(next.x1 - last.x0) > 0.5f))
+                break;
+            row.x0 = std::min(row.x0, next.x0);
+            row.x1 = std::max(row.x1, next.x1);
+            last = next;
+        }
+        if (std::abs(first.x1 - first.x0 - 64) < 0.5f &&
+            std::abs(first.y1 - first.y0 - 64) < 0.5f &&
+            std::ranges::any_of(kRows, [&](float y) { return std::abs(first.y0 - y) < 0.5f; })) {
+            float by = 0;
+            if (row.x0 > 320)
+                by = -kSideLeft * std::min((row.x0 - 320) / 320, 1.0f);
+            else if (row.x1 < 320)
+                by = kSideLeft * std::min((320 - row.x1) / 320, 1.0f);
+            for (std::size_t k = i; k < end; ++k)
+                for (auto& c : corners(frame, pieces[k])) c.x += by;
+        }
+        i = end;
+    }
+}
+
 // Curtains that close from both sides before "decide the destiny", and the flash between them: they
 // come from the edges of the wide picture, and close as far as they did.
 void curtain(Frame& frame, const Polygon& p) {
@@ -887,6 +924,8 @@ void widen(Frame& frame, std::uint32_t scene) {
                 run.count == (layer == 66693 || layer == 66684 ? 46u : 34u))
                 for (const auto& p : pieces)
                     for (auto& c : corners(frame, p)) c.x += on_left ? -4.0f : 4.0f;
+            if (scene == kVersus && std::abs(depth - 0.0000285f) < 0.0000001f)
+                wait_outside(frame, pieces);
             if (scene == kVersus && repeat_clouds(frame, list, run, out)) {
                 out.insert(out.end(), pieces.begin(), pieces.end());
                 continue;

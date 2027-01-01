@@ -54,6 +54,7 @@ on both and stays.
 | Title in widescreen | | the sky goes on at both sides, mixed from other parts of itself |
 | Rain at the heliport in widescreen | | falls over the whole width |
 | Brick walls of the introductions, steel plates of the History album in widescreen | | go on to both edges |
+| PLAYER 1, PLAYER 2 and the sentences of the introductions in widescreen | | wait outside the wide picture before they slide in |
 | "Decide the destiny" in widescreen | | its curtains close from the edges of the wide picture |
 | Supers in widescreen | | the lightning behind them goes on to both edges, and the large portraits of Toki, Rei and Souther, cut off where the 4:3 picture ends, stand at the edge |
 | DISPLAY in Training | OFF, INPUT, DAMAGE, BOTH | also HITBOXES and ALL |
