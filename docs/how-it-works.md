@@ -59,7 +59,7 @@ compare their memory.
 - `game/online/screen.cpp` asks through `framework/boot/online.h`; `framework/netplay/online_service.cpp` does it. `room_code.cpp` makes the code,
   `router.cpp` opens the port.
 - A match starts the game afresh on both sides, and so does leaving it.
-- Windows only so far: sockets, and the threads of the engine's netplay.
+- Windows, Mac and Linux share this code: `framework/netplay/transport/sockets.h` and `fiber.h` hide what differs. Matches have been played on Windows only.
 
 ## Testing
 
@@ -97,6 +97,18 @@ plays with wrong guesses on purpose and compares everything after each step back
 
 The controllers and the engine's menu have tests of their own: configure with `-DDREAM_BUILD_TESTS=ON`, build and run `dream_window_input_tests`.
 
+## GitHub
+
+GitHub never has the game, so `tools/hnk/stub.py` makes a program that does nothing, and everything is built around that: on Windows, Linux, and Macs with both
+kinds of processor. It has to compile, pass every test that needs no game, and start with OpenGL. [ci.yml](../.github/workflows/ci.yml)
+
+`python tools/hnk/check_clean.py` runs first, there and before each commit of yours. It fails if a file holds a piece of the cartridge or the disc, translated
+code, or is of a kind that does not belong here. Only with the game in `local/` can it compare; without it, `--no-game`.
+
+To try a build without the game yourself: clone into another folder, `python tools/hnk/stub.py`, then build as usual.
+
 ## Style
 
 `clang-format` (`.clang-format`) for C++.
+
+The banner is drawn by `packaging/banner.py`. All other pictures were taken from the game, without a visible window.

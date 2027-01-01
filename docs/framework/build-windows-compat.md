@@ -62,7 +62,6 @@ cmake -S . -B build-xp -G Ninja -DCMAKE_BUILD_TYPE=Release `
   -DDREAM_RENDERER=ON -DDREAM_WIN32_GUI=ON -DDREAM_WERROR=OFF `
   "-DSDL3_DIR=$prefix/cmake"
 cmake --build build-xp --target mslug6_boot --parallel 4
-pwsh -File tools/package_release.ps1 -BuildDir build-xp -OutDir dist/MetalSlug6-x86-release
 ```
 
 The x86 window includes [P2P play](netplay.md#cross-architecture-rollback-timing)

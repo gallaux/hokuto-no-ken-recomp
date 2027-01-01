@@ -1,15 +1,14 @@
-<p align="center"><img src="docs/images/title.jpg" alt="Fist of the North Star" width="640"></p>
-
-# Fist of the North Star Recomp
+<p align="center"><img src="docs/images/banner.png" alt="Fist of the North Star Recomp"></p>
 
 **Static recompilation of *Hokuto no Ken* (Arc System Works / SEGA, Atomiswave arcade, 2005) to native C++.**
 
-No emulator: the arcade's SH-4 program is translated to C++ and built for your computer. On top of it comes what only the PlayStation 2
-version had: its modes, menus, cleaner pictures and stereo music. In English or Japanese. **Windows.**
+No emulator: the arcade's own program is translated to C++ and built for your computer. On top of it comes what only the PlayStation 2 had: its
+modes, its menus, cleaner pictures and stereo music. Then what neither had: real widescreen, online matches, filters. In English or Japanese.
+**Windows, with Mac and Linux on the way.**
 
-<p align="center"><img src="docs/images/fight.jpg" alt="A fight in widescreen" width="853"></p>
+<p align="center"><img src="docs/images/fight.webp" alt="Kenshiro and Raoh, in widescreen" width="854"></p>
 
-> 💿 **You need your own copies of the game**, arcade and PS2. This repository contains no game files and no code made from them.
+> 💿 **You need your own copy of the game.** This repository contains no game files and no code made from them, and every change is checked for that.
 
 ## Features
 
@@ -19,19 +18,58 @@ version had: its modes, menus, cleaner pictures and stereo music. In English or 
 | 📀 **All PS2 modes** | VS CPU, VS 2P, Training, Survival, and History with its 80 pictures to earn |
 | 🎨 **The better of both** | PS2 pictures, colours and 48 kHz stereo music in place of the arcade's. [What comes from where, and why](docs/versions.md) |
 | 🖥️ **Widescreen** | Fights show real stage art at both sides, and the fight area is as wide as the picture |
-| 🎮 **Controllers** | Found by themselves. The menus show the buttons of the one you have: Xbox, PlayStation, Switch or keyboard |
-| 🌐 **VS ONLINE** | One hosts and gets a short code, the other types it. No server, no account |
-| 👑 **Ken-Oh** | Press Start on Raoh |
-| ⚖️ **PS2 balance** | The PS2's changes to five fighters, as an option. Arcade by default |
+| 🌐 **VS ONLINE** | One hosts and gets a short code, the other types it. Rollback, no server, no account |
+| 👑 **Ken-Oh** | The arcade's last boss, playable: [press Start on Raoh](docs/playing.md#ken-oh) |
+| 🎯 **Training** | Hitboxes on screen, a dummy you teach, command lists |
+| 🎮 **Controllers** | Found by themselves, and the menus show the buttons of the one you have |
 | 📺 **Filters** | RetroArch's picture tubes and scanlines, xBRZ, ScaleFX |
-| ⏩ **Game speed** | 25 % to 200 % |
-| 🕹️ **Two editions** | *Console*, with the PS2's menus, and *Arcade*, the original machine, coins included |
+| ⚖️ **Your rules** | The PS2's balance as an option, game speed from 25 % to 200 % |
+| 🔍 **Hidden content** | The developers' own menu and more, [found in the program and documented](docs/hidden-content.md) |
 
-<p align="center"><img src="docs/images/vs-online.jpg" alt="VS ONLINE: the host waits, and a match" width="853"></p>
+<p align="center"><img src="docs/images/before-after.jpg" alt="The same moment in the original and here"><br><em>The same moment. Left: the arcade original. Right: this version. The sides are real stage art, nothing is stretched.</em></p>
 
-| KEY CONFIG | DISPLAY SETTINGS |
+<p align="center"><img src="docs/images/super.jpg" alt="Rei's super" width="854"></p>
+
+| Main menu | Character select |
 |---|---|
+| ![Main menu](docs/images/menu.jpg) | ![Character select](docs/images/select.jpg) |
+| **History, the story in 80 pictures** | **Hitboxes in Training** |
+| ![History](docs/images/history.jpg) | ![Hitboxes](docs/images/hitboxes.jpg) |
+| **KEY CONFIG, with the buttons you have** | **DISPLAY SETTINGS** |
 | ![Key config](docs/images/key-config.jpg) | ![Display settings](docs/images/display.jpg) |
+
+### Play someone far away
+
+<p align="center"><img src="docs/images/vs-online.jpg" alt="VS ONLINE: the host waits, and a match" width="854"></p>
+
+### Like on an old screen
+
+<p align="center"><img src="docs/images/filters.jpg" alt="Without a filter, and with CRT Royale" width="854"><br><em>Up close. Left: no filter. Right: CRT Royale. Fourteen to choose from.</em></p>
+
+## What do I need?
+
+| | The arcade cartridge alone | With the PS2 disc too |
+|---|---|---|
+| You get | **The arcade game**, as the machine had it | **Everything** |
+| Editions | Arcade | Console, and Arcade whenever you like |
+| VS CPU, VS 2P, Training, Survival, History | | ✅ |
+| VS ONLINE | | ✅ |
+| PS2 pictures and stereo music | | ✅ |
+| Widescreen, filters, controllers | ✅ | ✅ |
+
+With both, the best of everything is on from the start. You can begin with the cartridge and add the disc later.
+
+## Get it running
+
+There is no download to unpack yet. You build it from your own copies, with a few commands: **[step by step](docs/building.md)**.
+
+```
+python tools/prepare.py --roms fotns.zip
+python tools/hnk/prepare_ps2.py --iso "<your disc>.iso"
+build.bat
+```
+
+The second line is for the PS2 disc. Leave it out if you have none.
 
 ## Status
 
@@ -40,84 +78,21 @@ version had: its modes, menus, cleaner pictures and stereo music. In English or 
 | Arcade, VS, Training, Survival, History, options | ✅ |
 | English and Japanese | ✅ |
 | Windows | ✅ |
-| Widescreen | 🚧 fights and most screens are done; some menus still mirror their picture at the sides |
-| Mac and Linux | 🚧 drawn with OpenGL so that they can follow. Only built and tried on Windows so far |
+| Widescreen | 🚧 fights and most screens are done. Some menus still mirror their picture at the sides |
+| Mac (M1 and later, Intel), Linux | 🚧 GitHub builds it there with every change, and it passes the tests that need no game. Nobody has played it there yet |
 | Online | 🚧 works between two copies on one computer, also over a line made bad on purpose. Not tried between two homes yet |
-| Setup inside the game | 🚧 needs Python and Node.js for now |
+| Easy setup | 🚧 needs Python, Node.js and a compiler for now |
 
-## Get it running
+## Guides
 
-You need:
-
-1. the arcade cartridge, `fotns.zip`;
-2. **one** PS2 disc image, Japanese (SLPM-66660);
-3. for the PS2's menus in English, wakabayashy's translation, `HNK_ENGLISH_RC01.zip`, from [its author's page](https://github.com/wakabayashy/Hokuto-No-Ken-PS2-English).
-   Put it next to the disc image. It is not included here;
-4. Python 3.11 or newer with NumPy, Node.js, Visual Studio with C++, CMake, Ninja, and SDL3's
-   [VC development package](https://github.com/libsdl-org/SDL/releases) unpacked in `third_party/win-deps/sdl3/`.
-   For the filters, `librashader.dll` and RetroArch's `shaders` in `third_party/win-deps/librashader/`. Without them there is no choice of filter.
-
-```
-python tools/prepare.py --roms fotns.zip
-python tools/hnk/prepare_ps2.py --iso "<your disc>.iso"
-build.bat
-```
-
-`--download-patch` on the second line fetches the translation from its author. Without it the PS2's menus are in Japanese. Then start
-`build-window\game\hnk_boot.exe --config game\game.toml --window`, with `--edition arcade` for the original machine.
-
-## Play
-
-| | Controller | Keyboard 1 | Keyboard 2 |
-|---|---|---|---|
-| Move | stick or D-pad | W A S D | arrows |
-| Punch (P), heavy punch (HP) | left, top button | J, K | keypad 1, 2 |
-| Kick (K), heavy kick (HK) | bottom, right button | U, I | keypad 4, 5 |
-| Boost (S) | right shoulder | L | keypad 3 |
-| Taunt (PROVOKE) | right trigger | O | keypad 6 |
-| Record, play back in Training | left shoulder, left trigger | N, M | keypad 7, 8 |
-| Pause | Start | 1 | 2 |
-
-- These are the PS2's buttons. Change them in **OPTION > KEY CONFIG**, also from the pause menu: go to a line and press the button or key it should have.
-  TYPE says what you play with. AUTO finds out.
-- In menus a controller's bottom button confirms and the right one goes back.
-- **A controller the game does not know**: press a button on it at the title, and the game asks for its buttons one after the other. Again with
-  KEY CONFIG > SET UP. What it learns is kept in `controllers.txt`, next to the engine's settings.
-- A controller goes to player 1, the next one to player 2. Who has none plays on the keyboard.
-- **Training with a dummy you teach:** pause > ENEMY SETTING, MODE on DUMMY and MEMORY on ON. *Record* takes down what you play for the dummy, *play back* makes it do that.
-- **Hitboxes in Training:** pause > TRAINING MENU, DISPLAY on HITBOXES, or ALL for inputs and damage as well. Red hits, yellow can be hit, white keeps the
-  two apart. They stay in view while the game is paused and the menu hidden.
-- **OPTION > DISPLAY SETTINGS**: language, filter, window or full screen, widescreen, clearer menu text. The filters are RetroArch's: eight kinds of
-  picture tube, four of scanlines, and xBRZ and ScaleFX for smooth edges.
-- **VS ONLINE**: one player picks HOST A GAME and gives the other the code, like `K7RF-3XN`. The other picks TYPE A CODE. A game on the same
-  network is listed by itself. The host then picks START.
-  - NAME, up to ten letters, is what the other player sees: in the list, when you connect, and over the life bars. Until you pick one it is the first word of your
-    login name on the computer, or `PLAYER` and a number.
-  - The host is player 1, the other one player 2, and the host's GAME OPTION and EXTRA settings, language and widescreen count for both. Each plays with their own player 1 buttons.
-  - The game asks the host's router (UPnP) to let the other one in. If the router refuses, open UDP port 7997 in it, or let the other player host.
-  - The code *is* the host's internet address, so give it only to people you want to play with.
-  - Both need the same version of the game and the same PS2 files.
-- **OPTION > EXTRA**: what changes the game itself. Ken-Oh, the PS2's balance, game speed, all History pictures, and the
-  developers' own menu with its debug pages, found in the arcade program: [hidden content](docs/hidden-content.md).
-- **OPTION > SOUND SETTINGS** also plays every song, voice, announcer line and sound effect.
-- **Tab**: settings of the engine, save states among them. **F11**: full screen.
-- Settings and records are kept in `local/`, next to the game's data.
-
-## How it works
-
-```
-arcade cartridge                           PS2 disc
-   │  tools/prepare.py, tools/translate.py     │  tools/hnk/prepare_ps2.py
-   ▼                                           ▼
-C++, one function per game function        local/ps2/*.pak
-   │  + framework/   the machine: processor, picture, sound, input
-   │  + game/        what this port adds, stepping into some 60 of the game's routines
-   ▼
-build-window/game/hnk_boot.exe
-```
-
-[How it works](docs/how-it-works.md) · [Arcade and PS2 compared](docs/versions.md) · [The engine](docs/framework/README.md) ·
-[Debug, hidden and cut content](docs/hidden-content.md)
+| | |
+|---|---|
+| [Playing](docs/playing.md) | buttons, Ken-Oh, Training, settings, where your records are |
+| [VS ONLINE](docs/online.md) | host, join, and what to do when it does not connect |
+| [Build it](docs/building.md) | Windows, Mac and Linux, and when something goes wrong |
+| [Arcade and PS2 compared](docs/versions.md) | every difference we measured |
+| [Debug, hidden and cut content](docs/hidden-content.md) | what the developers left in |
+| [How it works](docs/how-it-works.md) · [The engine](docs/framework/README.md) | for working on it |
 
 ## Thanks
 

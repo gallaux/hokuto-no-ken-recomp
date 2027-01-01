@@ -247,6 +247,10 @@ void lengthen(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
         auto c = from;
         for (const auto what : {&Vertex::x, &Vertex::y, &Vertex::u, &Vertex::v})
             c.*what += (to.*what - from.*what) * way;
+        if (way > 0.5f) {  // it is brighter behind the one who strikes: each end keeps its colour
+            c.base = to.base;
+            c.offset = to.offset;
+        }
         return c;
     };
     for (std::size_t i = 0; i < v.size(); i += 2) {
@@ -407,9 +411,15 @@ void widen(Frame& frame, std::uint32_t scene) {
             if (!fight && (run.x1 < 8 || run.x0 > 632) &&
                 still(pieces[0], corners(frame, pieces[0])[0]))
                 continue;
-            // The two faces of the versus screen are cut off at the sides of the old picture.
-            if (scene == kVersus && run.y1 - run.y0 > 200 &&
-                std::lround(corners(frame, pieces[0])[0].z * 1e9f) == 15261)
+            // Some portraits are cut off where the old picture ends: the two faces of the versus
+            // screen, and who starts a super. Heart's goes on far enough by itself.
+            const float depth = corners(frame, pieces[0])[0].z;
+            const bool face =
+                scene == kVersus && run.y1 - run.y0 > 200 && std::lround(depth * 1e9f) == 15261;
+            const bool striker = fight && run.upright && std::lround(depth * 1e8f) == 1676 &&
+                                 std::abs(run.y0) < 1 && std::abs(run.y1 - 512) < 1 &&
+                                 run.x1 - run.x0 > 400 && run.x1 - run.x0 < 600;
+            if (face || striker)
                 for (const auto& p : pieces)
                     for (auto& c : corners(frame, p))
                         c.x += run.x0 + run.x1 < 640 ? -107.0f : 107.0f;

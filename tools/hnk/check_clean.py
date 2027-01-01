@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GAME = ROOT / 'local'
 PIECE = 48  # bytes in a row that are no coincidence
 LARGEST = 1_500_000
+LARGEST_CLIP = 5_000_000
 IMAGES = ROOT / 'docs' / 'images'
 THIRD_PARTY = ('third_party/', 'notices/')
 NEVER = {'.iso', '.cue', '.chd', '.zip', '.7z', '.pak', '.wav', '.ppm', '.bmp', '.adx', '.elf', '.state', '.exe', '.dll', '.aot', '.obj', '.lib', '.rep'}
@@ -55,9 +56,9 @@ def problem(path: Path, game: set[bytes]) -> str | None:
     if path.suffix.lower() in NEVER:
         return 'this kind of file does not belong here'
     data = path.read_bytes()
-    if len(data) > LARGEST:
+    if len(data) > (LARGEST_CLIP if path.suffix == '.webp' else LARGEST):
         return 'too large'
-    if path.suffix == '.jpg':
+    if path.suffix in {'.jpg', '.webp'}:
         return None if path.parent == IMAGES else 'pictures belong in docs/images'
     try:
         text = data.decode('utf-8')

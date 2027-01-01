@@ -510,6 +510,22 @@ def walls():
     yield Job('walls', 4100, apart, stop(640))
     yield Job('walls_wide', 4100, apart, stop(888), settings='[video]\nwidescreen = true\n')
 
+    def super_fills(r):
+        """Behind Souther's super: lightning up to both edges, and his arm, which is cut off there, at the left one."""
+        lit = arm = 0
+        for path in r.pictures():
+            with open(path, 'rb') as f:
+                head, size, _, data = (f.readline(), f.readline(), f.readline(), f.read())
+            wide, high = map(int, size.split())
+            strip = lambda x, y0, y1: [data[(y * wide + i) * 3:(y * wide + i) * 3 + 3] for y in range(high * y0 // 100, high * y1 // 100, 2) for i in range(x, x + 8)]
+            blue = lambda dots: sum(d[2] for d in dots) > 2 * sum(d[0] for d in dots) and sum(d[2] for d in dots) > 20 * len(dots)
+            if blue(strip(wide * 84 // 100, 25, 80)):
+                lit += blue(strip(wide - 8, 2, 80))
+                arm += sum(d[0] > 110 and d[0] > 1.3 * d[2] for d in strip(0, 20, 80)) > 20
+        return [] if lit > 5 and arm > 5 else [f'lightning at the edge in {lit} pictures, the arm in {arm}']
+    yield Job('super_wide', 4300, keys('down@1000 down@1040 a@1080') + seq(1480, 'down ' * 7, 14) + keys('a@1640 p2a@1680'), super_fills,
+              settings='[video]\nwidescreen = true\n', window='640x360', env={'HNK_ACTS': '0:170'}, every=3)
+
 
 def states():
     """A saved state comes back in its own edition. The other one refuses it and plays on."""

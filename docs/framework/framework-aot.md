@@ -153,7 +153,6 @@ cmake --build $build --target mslug6_boot mslug6_lan --parallel 4
 & ".\$build\game\mslug6_lan.exe" --aot-probe
 python -B tools/tests/check_framework_start.py "$build/game/mslug6_boot.exe"
 python -B tools/tests/check_framework_start.py "$build/game/mslug6_lan.exe"
-pwsh -File tools/package_release.ps1 -BuildDir $build
 ```
 
 - **Direct3D 11 only.** Set `$window` to `'-DDREAM_DX11=ON'` on either architecture.
@@ -167,12 +166,6 @@ owns these frames also carries their integrity metadata, bindings, function
 registration and resume tables. **Do not distribute the intermediate
 `game/aot/core.aot`.** The finished external module is `game/data/core.aot`
 under the build directory.
-
-The [packager](../../tools/package_release.ps1) checks the desktop launcher's
-`boot.sha256` and the DLL's `framework.sha256` before copying the release
-files. It writes to a fresh directory under `dist/` and appends `-x86` to
-32-bit output. Use `-OutDir` to choose an empty destination. The release
-excludes the build stamps, cartridge dumps and user files.
 
 ## Build a translation fix
 
