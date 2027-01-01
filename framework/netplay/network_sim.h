@@ -36,8 +36,9 @@ public:
         ++counts_.packets;
         if (!config_.jitter_ms && !config_.loss_pct && !config_.burst_every)
             return config_.lag_ms;
-        const unsigned roll = random_() % 100u;
-        const unsigned delay = config_.lag_ms + random_() % (2 * config_.jitter_ms + 1);
+        const auto roll = static_cast<unsigned>(random_() % 100u);
+        const unsigned delay =
+            config_.lag_ms + static_cast<unsigned>(random_() % (2 * config_.jitter_ms + 1));
         if (config_.burst_every && counts_.packets >= config_.burst_every &&
             counts_.packets % config_.burst_every < config_.burst_count) {
             ++counts_.burst;

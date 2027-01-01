@@ -22,5 +22,6 @@ if(_platform)
   foreach(_row IN LISTS _rows)
     string(APPEND _data "R\"db(${_row})db\",\n")
   endforeach()
+  string(APPEND _data "nullptr,\n")  # some systems have no rows: SDL knows their controllers
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/controller_db.inc" CONTENT "${_data}")
 endif()

@@ -40,11 +40,11 @@ struct Album {
         Row r;
         while (rows.size() < kRows && in >> r.kind >> r.number >> r.chapter >> r.face)
             rows.push_back(r);
-        const auto wrong = [](const Row& r) {
-            const int last = r.kind == kPicture  ? kPictures
-                             : r.kind == kBattle ? static_cast<int>(kBattles.size())
-                                                 : 1000;
-            return r.number < 0 || r.number >= last;
+        const auto wrong = [](const Row& row) {
+            const int last = row.kind == kPicture  ? kPictures
+                             : row.kind == kBattle ? static_cast<int>(kBattles.size())
+                                                   : 1000;
+            return row.number < 0 || row.number >= last;
         };
         if (rows.size() != kRows || std::ranges::any_of(rows, wrong))
             rows.clear();

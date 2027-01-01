@@ -80,7 +80,7 @@ std::uint32_t dummy_keys(Memory& m, int p) {
     const bool tap = t.frames & 1;
     std::uint32_t keys = 0;
     if (t.air && can_recover(m, p) && (m.read32(r) & 0x20)) {
-        keys |= tap ? kFifth : 0;
+        keys |= tap ? std::uint32_t{kFifth} : 0u;
         if (t.air == 2)
             keys |= towards(m, p);
         if (t.air == 3)
@@ -94,7 +94,7 @@ std::uint32_t dummy_keys(Memory& m, int p) {
     }
     // Aura guard: the button during a block, with a direction held.
     if (t.reaction == 2 && t.guard && half(m, r + 198) > 0)
-        keys |= (towards(m, p) ^ (kLeft | kRight)) | (tap ? kFifth : 0);
+        keys |= (towards(m, p) ^ (kLeft | kRight)) | (tap ? std::uint32_t{kFifth} : 0u);
     if (t.action == 1)
         keys |= kDown;
     if (t.action == 2 && !(m.read32(r) & kBusy))

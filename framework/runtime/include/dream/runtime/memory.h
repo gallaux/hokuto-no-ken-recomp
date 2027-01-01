@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "dream/runtime/inline.h"
 #include "dream/runtime/mem/write_watch.h"
 
 namespace dream {
@@ -68,7 +69,7 @@ private:
     // x86: keep the address and value intact so the uncommon case can tail-call.
     // Only a straddling write can run past the end of a 16 MiB RAM mirror.
     template <class T>
-    __declspec(noinline) void store_watched(std::uint32_t addr, T v) {
+    DREAM_NEVER_INLINE void store_watched(std::uint32_t addr, T v) {
         const auto off = addr & 0x00FFFFFFu;
         if constexpr (sizeof(T) > 1) {
             if (off > 0x01000000u - sizeof(T)) {
@@ -85,7 +86,7 @@ private:
     }
 
     template <class T>
-    __forceinline bool store_ram(std::uint32_t addr, T v) {
+    DREAM_ALWAYS_INLINE bool store_ram(std::uint32_t addr, T v) {
         if (!fast_ram_write_ || (unsigned(journaling) | unsigned(hash_writes)) ||
             !is_fast_ram(addr))
             return false;
@@ -102,7 +103,7 @@ private:
 
 #else
     template <unsigned Width>
-    __forceinline bool saved_ram(std::uint32_t off) const noexcept {
+    DREAM_ALWAYS_INLINE bool saved_ram(std::uint32_t off) const noexcept {
         constexpr auto block = mem::WriteWatch::block;
         const auto* flags = ram_flags_;
         if (!flags)
@@ -117,7 +118,7 @@ private:
             return (flags[first] & flags[last]) != 0;
         }
     }
-    __forceinline void record_store(std::uint32_t off, unsigned width) {
+    DREAM_ALWAYS_INLINE void record_store(std::uint32_t off, unsigned width) {
         // Single-block slow miss. Keep the same authoritative bitmap as DMA and SQ.
         // The generic tracker handles partial ranges and cross-block stores.
         constexpr auto block = mem::WriteWatch::block;
@@ -139,13 +140,13 @@ private:
         mem::WriteWatch::before(mem::Bank::Ram, fast_ram_write_, off, width);
     }
     template <class T>
-    __declspec(noinline) void store_watched(std::uint32_t off, T v) {
+    DREAM_NEVER_INLINE void store_watched(std::uint32_t off, T v) {
         record_store(off, sizeof(T));
         std::memcpy(fast_ram_write_ + off, &v, sizeof(T));
     }
 
     template <class T>
-    __forceinline bool store_ram(std::uint32_t addr, T v) {
+    DREAM_ALWAYS_INLINE bool store_ram(std::uint32_t addr, T v) {
         auto* const ram = fast_ram_write_;
         const auto off = addr & 0x00ffffffu;
         const auto observe = static_cast<unsigned>(journaling) | static_cast<unsigned>(hash_writes);
@@ -159,11 +160,11 @@ private:
     }
 #endif
 #else
-    __declspec(noinline) void remember_ram(std::uint32_t off, unsigned width) {
+    DREAM_NEVER_INLINE void remember_ram(std::uint32_t off, unsigned width) {
         mem::WriteWatch::before(mem::Bank::Ram, fast_ram_write_, off, width);
     }
     template <unsigned Width>
-    __forceinline void before_ram(std::uint32_t addr) {
+    DREAM_ALWAYS_INLINE void before_ram(std::uint32_t addr) {
         constexpr auto block = mem::WriteWatch::block;
         const auto off = addr & 0x00FFFFFFu;
         // Even when the first block was saved, a straddling store can touch a new one.

@@ -48,7 +48,7 @@ public:
             mark_ = (mark_ ^ byte) * 16777619u;
         for (std::uint32_t i = 0; i < count[1]; ++i) {
             Sheet s;
-            std::memcpy(&s, &b[16 + std::size_t{count[0]} * 16 + i * 8], 8);
+            std::memcpy(static_cast<void*>(&s), &b[16 + std::size_t{count[0]} * 16 + i * 8], 8);
             s.indexed = s.h & 0x8000;
             s.h &= 0x7fff;
             const auto pixels = std::uint64_t{s.w} * s.h,

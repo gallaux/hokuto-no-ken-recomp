@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "dream/runtime/inline.h"
+
 namespace dream::mem {
 
 enum class Bank : unsigned { Ram, Vram, Aram };
@@ -35,8 +37,8 @@ struct WriteWatch {
     virtual void capture(Bank bank, unsigned index) = 0;
     virtual void upload(unsigned) {}
 
-    static __forceinline void before(Bank bank, const std::uint8_t* base, std::size_t off,
-                                     std::size_t len) {
+    static DREAM_ALWAYS_INLINE void before(Bank bank, const std::uint8_t* base, std::size_t off,
+                                           std::size_t len) {
         auto* log = current();
         if (!log || !len)
             return;
@@ -51,8 +53,8 @@ struct WriteWatch {
     }
 
 private:
-    __declspec(noinline) void remember(Bank bank, const Range& range, std::size_t off,
-                                       std::size_t len) {
+    DREAM_NEVER_INLINE void remember(Bank bank, const Range& range, std::size_t off,
+                                     std::size_t len) {
         const auto end = off + (len > range.size - off ? range.size - off : len);
         for (auto i = static_cast<unsigned>(off / block); i <= (end - 1) / block; ++i) {
             auto& word = range.seen[i / 64];

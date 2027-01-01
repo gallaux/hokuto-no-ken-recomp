@@ -113,7 +113,7 @@ struct Entry {
 };
 }  // namespace
 
-struct History::Impl : mem::WriteWatch {
+struct History::Impl final : mem::WriteWatch {
     DcMemory& memory;
     std::array<Byte, DcMemory::kRamSize / block> saved_ram{};
     Byte* banks[3];

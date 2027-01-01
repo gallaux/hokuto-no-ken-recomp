@@ -23,7 +23,7 @@ int supplement_controller_mappings() {
     SDL_free(mappings);
     int added = 0;
     for (const char* row : rows) {
-        if (!original.contains(std::string(row, 32)) && SDL_AddGamepadMapping(row) > 0)
+        if (row && !original.contains(std::string(row, 32)) && SDL_AddGamepadMapping(row) > 0)
             ++added;
     }
     return added;

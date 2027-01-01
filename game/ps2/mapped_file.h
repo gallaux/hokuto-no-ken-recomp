@@ -17,7 +17,9 @@ public:
     std::span<const std::uint8_t> bytes() const noexcept { return {data_, size_}; }
 
 private:
+#ifdef _WIN32
     void* mapping_ = nullptr;
+#endif
     const std::uint8_t* data_ = nullptr;
     std::size_t size_ = 0;
 };
