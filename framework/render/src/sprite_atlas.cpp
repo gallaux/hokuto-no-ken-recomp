@@ -8,6 +8,8 @@
 #include <mutex>
 #include <thread>
 
+#include "dream/runtime/stop_thread.h"
+
 namespace dream::render {
 namespace {
 
@@ -66,7 +68,7 @@ struct SpriteAtlas::WorkerPool {
     explicit WorkerPool(unsigned thread_count) {
         threads_.reserve(thread_count);
         for (unsigned i = 0; i < thread_count; ++i)
-            threads_.emplace_back([this, i] { run(i + 1); });
+            threads_.emplace_back([this, i](const StopThread::Token&) { run(i + 1); });
     }
 
     ~WorkerPool() {
@@ -132,7 +134,7 @@ private:
     std::size_t total_ = 0, chunk_ = 0, remaining_ = 0;
     std::uint64_t generation_ = 0;
     bool stop_ = false;
-    std::vector<std::jthread> threads_;
+    std::vector<StopThread> threads_;
 };
 
 SpriteAtlas::SpriteAtlas() = default;

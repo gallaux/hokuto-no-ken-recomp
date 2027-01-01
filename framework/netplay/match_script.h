@@ -78,15 +78,15 @@ private:
         return mashed_;
     }
     static std::uint32_t bit(const std::string& name) {
-        return name == "start"   ? maple::kStart
-               : name == "up"    ? maple::kUp
-               : name == "down"  ? maple::kDown
-               : name == "left"  ? maple::kLeft
-               : name == "right" ? maple::kRight
-               : name == "a"     ? maple::kA
-               : name == "b"     ? maple::kB
-               : name == "x"     ? maple::kX
-               : name == "y"     ? maple::kY
+        return name == "start"   ? std::uint32_t{maple::kStart}
+               : name == "up"    ? std::uint32_t{maple::kUp}
+               : name == "down"  ? std::uint32_t{maple::kDown}
+               : name == "left"  ? std::uint32_t{maple::kLeft}
+               : name == "right" ? std::uint32_t{maple::kRight}
+               : name == "a"     ? std::uint32_t{maple::kA}
+               : name == "b"     ? std::uint32_t{maple::kB}
+               : name == "x"     ? std::uint32_t{maple::kX}
+               : name == "y"     ? std::uint32_t{maple::kY}
                                  : 0u;
     }
 

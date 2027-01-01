@@ -12,6 +12,7 @@
 
 #include "dream/log.h"
 #include "dream/runtime/system.h"
+#include "dream/wide.h"
 
 #include "boot/boot.h"
 #include "host/paths.h"
@@ -60,7 +61,8 @@ void compare(const Checkpoint::Image& a, const Checkpoint::Image& b, int frame) 
                  static_cast<std::size_t>(pos.first - a->begin()), a->size(), b->size());
     for (std::size_t i = 0, shown = 0; i < std::min(a->size(), b->size()) && shown < 24; ++i)
         if ((*a)[i] != (*b)[i]) {
-            std::fprintf(stderr, "  %zu from the end: %02x %02x\n", a->size() - i, (*a)[i], (*b)[i]);
+            std::fprintf(stderr, "  %zu from the end: %02x %02x\n", a->size() - i, (*a)[i],
+                         (*b)[i]);
             ++shown;
         }
     throw std::runtime_error("full memory/device comparison failed");
@@ -125,7 +127,7 @@ std::uint64_t input_digest(std::uint64_t hash, Inputs keys) {
 
 void report_check(int frame, std::uint64_t state, std::uint64_t inputs, const Output& sum) {
     std::printf("CHECK frame=%d state=%016llx inputs=%016llx TA=%016llx PCM=%016llx\n", frame,
-                state, inputs, sum.ta, sum.pcm);
+                wide(state), wide(inputs), wide(sum.ta), wide(sum.pcm));
 }
 
 void play_pair(Machine& m, const UploadProbe& probe, unsigned first, unsigned steps,
@@ -314,8 +316,8 @@ void play_pair(Machine& m, const UploadProbe& probe, unsigned first, unsigned st
         DREAM_LOG_INFO(
             Netplay,
             "Input waits=%u wait_ms=%llu longest_ms=%llu unacked_peak=%u sample_gap_ms=%llu",
-            quality.waits, quality.total_ms, quality.longest_ms, quality.unacked,
-            quality.sample_gap_ms);
+            quality.waits, wide(quality.total_ms), wide(quality.longest_ms), quality.unacked,
+            wide(quality.sample_gap_ms));
         driver.log_replays();
     };
     try {
@@ -367,7 +369,8 @@ void play_pair(Machine& m, const UploadProbe& probe, unsigned first, unsigned st
                 }
                 if (m.sink())
                     m.sink()->publish(false);
-                room->barrier(loads.loading() ? 2u : 1u, confirmed, m.state_hash(), inputs, sum, pump);
+                room->barrier(loads.loading() ? 2u : 1u, confirmed, m.state_hash(), inputs, sum,
+                              pump);
                 ++barriers;
                 consumed = trigger;
                 drain_to = -1;
@@ -502,9 +505,10 @@ void play_pair(Machine& m, const UploadProbe& probe, unsigned first, unsigned st
         "PASS seat=%u confirmed=%d rollbacks=%u depth=%u inputs=%016llx TA=%016llx PCM=%016llx "
         "state=%016llx barriers=%u lockstep=%u previews=%u paced=%u elapsed_s=%.3f reused=%u "
         "packets=%llu net_lost=%llu burst_lost=%llu net_seed=%u checks=%u\n",
-        pair.seat, confirmed + 1, stats.total_count, stats.max_frames, inputs, sum.ta, sum.pcm,
-        state, barriers, locked, driver.previews(), slowdowns, elapsed, driver.reused(),
-        traffic.packets, traffic.lost, traffic.burst, net.seed, room ? room->checks_passed() : 0u);
+        pair.seat, confirmed + 1, stats.total_count, stats.max_frames, wide(inputs), wide(sum.ta),
+        wide(sum.pcm), wide(state), barriers, locked, driver.previews(), slowdowns, elapsed,
+        driver.reused(), wide(traffic.packets), wide(traffic.lost), wide(traffic.burst), net.seed,
+        room ? room->checks_passed() : 0u);
 }
 
 constexpr unsigned window_steps = 1000000;
@@ -751,7 +755,9 @@ static int run_driver(int argc, char** argv, const boot::GameProfile& game,
             // A developer build can be run from Explorer. A standalone copy
             // uses the same local first-run setup as the offline application.
             boot.config = host::development_profile(
-                host::launcher ? host::launcher->root : std::filesystem::absolute(argv[0]).parent_path()).string();
+                              host::launcher ? host::launcher->root
+                                             : std::filesystem::absolute(argv[0]).parent_path())
+                              .string();
         }
     }
     adapter = bind_adapter(game, adapter);
@@ -866,9 +872,9 @@ static int run_driver(int argc, char** argv, const boot::GameProfile& game,
         "inputs=%016llx draws=%u TA=%016llx samples=%u PCM=%016llx state=%016llx "
         "retained_bytes=%zu refs=%zu "
         "step_ms=%.3f undo_and_untracked_replay_ms=%.3f\n",
-        boot.first, steps, params.delay[0], params.delay[1], ra, driver.previews(), groups, inputs,
-        sum.draws, sum.ta, sum.samples, sum.pcm, machine.state_hash(), peak, refs, elapsed / steps,
-        groups ? replay_ms / groups : 0.0);
+        boot.first, steps, params.delay[0], params.delay[1], ra, driver.previews(), groups,
+        wide(inputs), sum.draws, wide(sum.ta), sum.samples, wide(sum.pcm),
+        wide(machine.state_hash()), peak, refs, elapsed / steps, groups ? replay_ms / groups : 0.0);
     return 0;
 } catch (const std::exception& error) {
     DREAM_LOG_ERROR(Netplay, "Netplay driver stopped with an error");

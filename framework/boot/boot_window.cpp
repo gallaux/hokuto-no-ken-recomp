@@ -13,6 +13,7 @@
 
 #include "dream/log.h"
 #include "dream/runtime/i18n.h"
+#include "dream/runtime/stop_thread.h"
 
 #include "boot/arcade_settings.h"
 #include "boot/big_thread.h"
@@ -321,12 +322,12 @@ WindowExit run_window(Live& live, VideoQueue& video, SlotStore& slots, Patches& 
     };
 
     BigThread emulation;
-    std::jthread graphics;
+    StopThread graphics;
     std::atomic<bool> graphics_idle{true};
     const auto start_graphics = [&] {
         if (!on_window_thread) {
             graphics_idle = false;
-            graphics = std::jthread([&](std::stop_token stop) {
+            graphics = StopThread([&](StopThread::Token stop) {
                 try {
                     while (!stop.stop_requested() &&
                            process_video(state.paused.load() ? 16 : 50) != Status::Closed) {

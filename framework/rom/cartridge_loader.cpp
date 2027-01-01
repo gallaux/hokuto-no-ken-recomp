@@ -36,6 +36,10 @@ std::string lower(std::string_view text) {
     return result;
 }
 
+struct Close {
+    void operator()(FILE* file) const noexcept { std::fclose(file); }
+};
+
 std::uint32_t crc32_of(const std::uint8_t* bytes, std::size_t size) {
     return static_cast<std::uint32_t>(mz_crc32(MZ_CRC32_INIT, bytes, size));
 }
@@ -175,9 +179,9 @@ struct ZipReader {
 bool read_zip(const fs::path& path, const Cartridge& cart, std::vector<ChipData>& out,
               std::string& error) {
 #ifdef _WIN32
-    std::unique_ptr<FILE, decltype(&std::fclose)> file(_wfopen(path.c_str(), L"rb"), std::fclose);
+    const std::unique_ptr<FILE, Close> file(_wfopen(path.c_str(), L"rb"));
 #else
-    std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen(path.c_str(), "rb"), std::fclose);
+    const std::unique_ptr<FILE, Close> file(std::fopen(path.c_str(), "rb"));
 #endif
     ZipReader archive;
     auto* zip = &archive.zip;

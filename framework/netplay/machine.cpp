@@ -10,6 +10,7 @@
 
 #include "dream/runtime/fenv.h"
 #include "dream/runtime/sh4/dispatch_slice.h"
+#include "dream/wide.h"
 
 #include "boot/boot.h"
 #include "boot/boot_debug.h"
@@ -140,7 +141,8 @@ struct Machine::Impl {
         if (boot_error)
             std::rethrow_exception(boot_error);
         if (latched != expected) {
-            std::fprintf(stderr, "expected VBlank %llu, latched %llu\n", expected, latched);
+            std::fprintf(stderr, "expected VBlank %llu, latched %llu\n", wide(expected),
+                         wide(latched));
             throw std::runtime_error("missed VBlank");
         }
     }

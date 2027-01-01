@@ -11,6 +11,7 @@
 
 #include "dream/log.h"
 #include "dream/runtime/system.h"
+#include "dream/wide.h"
 
 #include "host/paths.h"
 #include "netplay/room.h"
@@ -353,10 +354,10 @@ int MatchTrace::replay(const std::filesystem::path& file, Boot boot, SessionProf
             m.system().ctx.pc != pc || m.system().spg.frames() != vblank ||
             (count && cursor + 1 != count))
             throw;
-        std::printf("TRACE REPRODUCED seat=%u pc=0x%08x vblank=%llu batch=%u\n", seat, pc, vblank,
-                    cursor);
+        std::printf("TRACE REPRODUCED seat=%u pc=0x%08x vblank=%llu batch=%u\n", seat, pc,
+                    wide(vblank), cursor);
         DREAM_LOG_INFO(Netplay, "Trace reproduced guest fault pc=0x%08x vblank=%llu batch=%u", pc,
-                       vblank, cursor);
+                       wide(vblank), cursor);
     }
     return 0;
 }

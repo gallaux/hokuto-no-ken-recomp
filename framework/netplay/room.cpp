@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "dream/log.h"
+#include "dream/wide.h"
 
 #include "netplay/lobby.h"
 #include "netplay/transport/sockets.h"
@@ -90,8 +91,9 @@ void log_desync(const Point& local, const Point& peer) {
     DREAM_LOG_ERROR(Netplay,
                     "Desync frame=%d/%d kind=%u/%u local/peer inputs=%016llx/%016llx "
                     "TA=%016llx/%016llx PCM=%016llx/%016llx state=%016llx/%016llx",
-                    local.frame, peer.frame, local.kind, peer.kind, local.inputs, peer.inputs,
-                    local.ta, peer.ta, local.pcm, peer.pcm, local.state, peer.state);
+                    local.frame, peer.frame, local.kind, peer.kind, wide(local.inputs),
+                    wide(peer.inputs), wide(local.ta), wide(peer.ta), wide(local.pcm),
+                    wide(peer.pcm), wide(local.state), wide(peer.state));
 }
 struct Comparison {
     Point local{}, peer{};
@@ -105,7 +107,7 @@ struct Comparison {
             if (a != b) {
                 log_desync(local, peer);
                 std::fprintf(stderr, "LAN desync frame=%d field=%s local=%016llx peer=%016llx\n",
-                             local.frame, field, a, b);
+                             local.frame, field, wide(a), wide(b));
                 throw std::runtime_error("confirmed frame mismatch");
             }
         };
@@ -870,8 +872,8 @@ void Room::barrier(unsigned kind, int frame, std::uint64_t state, std::uint64_t 
     const Point local{state, inputs, output.ta, output.pcm, frame, kind};
     const auto started = Clock::now();
     const auto peer = link_->swap(local, pump);
-    std::fprintf(stderr, "barrier=%u frame=%d state=%016llx peer=%016llx\n", kind, frame, state,
-                 peer.state);
+    std::fprintf(stderr, "barrier=%u frame=%d state=%016llx peer=%016llx\n", kind, frame,
+                 wide(state), wide(peer.state));
     if (peer.frame != frame || peer.kind != kind || peer.inputs != inputs || peer.ta != output.ta ||
         peer.pcm != output.pcm || peer.state != state)
         log_desync(local, peer);

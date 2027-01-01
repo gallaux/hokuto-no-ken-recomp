@@ -225,6 +225,6 @@ function(aw_add_game)
     # Each partition declares the complete resume table for cross-unit calls.
     set_source_files_properties(${_units} PROPERTIES COMPILE_OPTIONS "-O1;-Wno-unused-function")
   elseif(NOT MSVC)
-    set_source_files_properties(${_units} PROPERTIES COMPILE_OPTIONS "-O1")
+    set_source_files_properties(${_units} PROPERTIES COMPILE_OPTIONS "-O1;-Wno-unused-function")
   endif()
 endfunction()

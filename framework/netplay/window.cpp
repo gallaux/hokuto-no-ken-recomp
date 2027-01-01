@@ -11,8 +11,11 @@
 #include <utility>
 
 #include "dream/log.h"
+#include "dream/runtime/stop_thread.h"
 #include "dream/runtime/system.h"
+#include "dream/wide.h"
 
+#include "boot/big_thread.h"
 #include "boot/window_renderer.h"
 #include "netplay/lobby_window.h"
 #include "netplay/match_script.h"
@@ -361,7 +364,7 @@ int play_window(boot::Live& live, const SessionProfile& session, unsigned volume
     int result = 1;
     std::exception_ptr error, graphics_error;
     std::atomic<bool> graphics_done{false};
-    std::jthread guest([&] {
+    boot::BigThread guest([&] {
         try {
             result = run(bridge);
         } catch (...) {
@@ -392,12 +395,12 @@ int play_window(boot::Live& live, const SessionProfile& session, unsigned volume
         return true;
     };
     PresentStats stats;
-    std::jthread graphics;
+    StopThread graphics;
     try {
         if (render::requires_window_thread(host.backend())) {
             display(live, bridge.queue, menu, stats, poll);
         } else {
-            graphics = std::jthread([&] {
+            graphics = StopThread([&](const StopThread::Token&) {
                 try {
                     display(live, bridge.queue, menu, stats);
                 } catch (...) {
@@ -421,18 +424,19 @@ int play_window(boot::Live& live, const SessionProfile& session, unsigned volume
         DREAM_LOG_ERROR(Video, "Match rendering failed");
         std::rethrow_exception(graphics_error);
     }
-    DREAM_LOG_INFO(Video,
-                   "Match published=%u preview=%u shown=%llu replaced=%llu retried=%u repeat=%u",
-                   bridge.pictures.published, bridge.pictures.previews, live.presented,
-                   bridge.queue.skipped_renders + bridge.queue.skipped_presents + stats.superseded,
-                   stats.retried, bridge.pictures.repeats);
-    std::fprintf(stderr,
-                 "AV published=%u preview=%u replaced=%llu shown=%llu decoded=%llu stalls=%llu "
-                 "repeat=%u rendered=%llu retried=%u superseded=%u\n",
-                 bridge.pictures.published, bridge.pictures.previews,
-                 bridge.queue.skipped_renders + bridge.queue.skipped_presents + stats.superseded,
-                 live.presented, live.decoded_frames, live.stress.stalls, bridge.pictures.repeats,
-                 live.rendered, stats.retried, stats.superseded);
+    DREAM_LOG_INFO(
+        Video, "Match published=%u preview=%u shown=%llu replaced=%llu retried=%u repeat=%u",
+        bridge.pictures.published, bridge.pictures.previews, wide(live.presented),
+        wide(bridge.queue.skipped_renders + bridge.queue.skipped_presents + stats.superseded),
+        stats.retried, bridge.pictures.repeats);
+    std::fprintf(
+        stderr,
+        "AV published=%u preview=%u replaced=%llu shown=%llu decoded=%llu stalls=%llu "
+        "repeat=%u rendered=%llu retried=%u superseded=%u\n",
+        bridge.pictures.published, bridge.pictures.previews,
+        wide(bridge.queue.skipped_renders + bridge.queue.skipped_presents + stats.superseded),
+        wide(live.presented), wide(live.decoded_frames), wide(live.stress.stalls),
+        bridge.pictures.repeats, wide(live.rendered), stats.retried, stats.superseded);
     if (error)
         std::rethrow_exception(error);
     return result;

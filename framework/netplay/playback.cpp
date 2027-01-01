@@ -17,6 +17,8 @@
 #include "dream/runtime/aica/aica.h"
 #include "dream/runtime/aica/write_listener.h"
 #include "dream/runtime/checkpoint.h"
+#include "dream/runtime/stop_thread.h"
+#include "dream/wide.h"
 
 #include "netplay/history.h"
 #include "netplay/playback_gap.h"
@@ -83,7 +85,7 @@ struct Playback::Impl final : aica::WriteListener {
     unsigned gain;
     std::uint64_t extended = 0, commands = 0, audible = 0, played = 0;
     audio::Sink device;
-    std::jthread worker;
+    StopThread worker;
 
     explicit Impl(unsigned volume) : gain(volume) {}
     void written(unsigned offset, unsigned value, unsigned size) override {
@@ -127,7 +129,7 @@ struct Playback::Impl final : aica::WriteListener {
             device.push(l, r);
         }
     }
-    void play(std::stop_token stop) {
+    void play(StopThread::Token stop) {
         bool started = false;
         AudioSources sources;
         while (!stop.stop_requested()) {
@@ -200,12 +202,13 @@ Playback::~Playback() {
         DREAM_LOG_INFO(Audio,
                        "Match confirmed=%d played=%llu extended_samples=%llu "
                        "underflows=%llu dropped=%llu",
-                       p.next, p.played, p.extended, p.device.underflow_requests(), p.device.dropped);
+                       p.next, wide(p.played), wide(p.extended),
+                       wide(p.device.underflow_requests()), wide(p.device.dropped));
         std::fprintf(stderr,
                      "AV volume=%u confirmed_audio=%d played=%llu writes=%llu audible=%llu "
                      "extended=%llu underflows=%llu dropped=%llu\n",
-                     p.gain, p.next, p.played, p.commands, p.audible, p.extended,
-                     p.device.underflow_requests(), p.device.dropped);
+                     p.gain, p.next, wide(p.played), wide(p.commands), wide(p.audible),
+                     wide(p.extended), wide(p.device.underflow_requests()), wide(p.device.dropped));
     }
 }
 void Playback::attach(aica::Aica& guest) {
@@ -227,7 +230,7 @@ void Playback::attach(aica::Aica& guest) {
         throw std::runtime_error(p.device.error());
     }
     p.device.set_paused(true);
-    p.worker = std::jthread([&p](std::stop_token stop) {
+    p.worker = StopThread([&p](StopThread::Token stop) {
         try {
             p.play(stop);
         } catch (...) {
@@ -271,7 +274,7 @@ void Playback::confirm(int frame) {
         const auto count = p.device.underflow_requests();
         if (count != p.last_underflows) {
             DREAM_LOG_WARN(Audio, "Match underflows=%llu total=%llu confirmed=%d",
-                           count - p.last_underflows, count, p.next);
+                           wide(count - p.last_underflows), wide(count), p.next);
             p.last_underflows = count;
         }
     }
