@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <iterator>
 #include <utility>
 
 namespace dream::boot {
@@ -186,23 +187,38 @@ void VideoQueue::scan_out(VideoState display) {
     std::lock_guard lock(mutex_);
     if (closed_)
         return;
-    // Update any pending VideoState in-place instead of erasing and re-appending it at the back:
-    // under --unthrottled in heavy scenes (where render time exceeds one guest frame), moving
-    // VideoState to the tail behind double-buffered VideoRender jobs perpetually starves present().
-    auto existing = std::find_if(jobs_.begin(), jobs_.end(), [](const VideoWork& job) {
-        return std::holds_alternative<VideoState>(job);
+    const auto shows = [](const VideoWork& job) { return std::holds_alternative<VideoState>(job); };
+    const auto first = std::find_if(jobs_.begin(), jobs_.end(), shows);
+    if (first == jobs_.end()) {
+        jobs_.emplace_back(std::move(display));
+        ready_.notify_one();
+        return;
+    }
+    const auto last = std::prev(std::find_if(jobs_.rbegin(), jobs_.rend(), shows).base());
+    ++skipped_presents;
+    const std::uint32_t address = display.regs[0x050 / 4] & 0x00FFFFFFu;
+    const bool drawn_later = std::any_of(std::next(last), jobs_.end(), [&](const VideoWork& job) {
+        const auto* draw = std::get_if<VideoRender>(&job);
+        return draw && draw->address == address;
     });
-    if (existing != jobs_.end()) {
-        *existing = std::move(display);
-        ++skipped_presents;
+    if (!drawn_later) {
+        *last = std::move(display);
+        ready_.notify_one();
+        return;
+    }
+    // In the old place this would show what its target held before that draw, often another
+    // screen altogether. It waits for the draw instead. The first scan-out stays where it is, so
+    // that a renderer which never catches up still presents; those in between go.
+    if (last == first) {
+        --skipped_presents;
+    } else {
+        jobs_.erase(last);
         std::array<std::uint32_t, kRenderTargetCount + 1> retained{};
         auto end = retained.begin();
         for (auto i = jobs_.end(); i != jobs_.begin();) {
             --i;
             auto* draw = std::get_if<VideoRender>(&*i);
-            if (!draw)
-                continue;
-            if (draw->done)
+            if (!draw || draw->done)
                 break;
             if (std::find(retained.begin(), end, draw->address) != end) {
                 recycle_locked(std::move(draw->stream));
@@ -212,9 +228,8 @@ void VideoQueue::scan_out(VideoState display) {
                 *end++ = draw->address;
             }
         }
-    } else {
-        jobs_.emplace_back(std::move(display));
     }
+    jobs_.emplace_back(std::move(display));
     ready_.notify_one();
 }
 

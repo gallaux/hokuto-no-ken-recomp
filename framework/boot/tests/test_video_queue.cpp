@@ -40,8 +40,9 @@ VideoRender draw(std::uint32_t address, std::uint64_t frame) {
     return job;
 }
 
-VideoState display(std::uint64_t frame) {
+VideoState display(std::uint64_t frame, std::uint32_t address = 0) {
     VideoState state;
+    state.regs[0x050 / 4] = address;
     state.frame = frame;
     return state;
 }
@@ -72,26 +73,42 @@ TEST_CASE("video: immediate presentation keeps the latest target without crossin
     CHECK(queue.take_or_timeout(job, 0) == Status::Timeout);
 }
 
-TEST_CASE("video: the newest scan-out keeps its place ahead of later draws") {
-    VideoQueue queue;
-    REQUIRE(queue.enqueue(draw(0, 1)));
-    REQUIRE(queue.enqueue(draw(1, 1)));
-    REQUIRE(queue.enqueue(draw(0, 2)));
-    CHECK(queue.skipped_renders == 1);
-
-    queue.scan_out(display(2));
-    REQUIRE(queue.enqueue(draw(0, 3)));
-    CHECK(queue.skipped_renders == 1);
-    queue.scan_out(display(3));
-    CHECK(queue.skipped_renders == 2);
-    CHECK(queue.skipped_presents == 1);
-
-    check_draw(queue, 1, 1);
+void check_display(VideoQueue& queue, std::uint64_t frame) {
     VideoWork job;
     REQUIRE(queue.take_or_timeout(job, 0) == Status::Work);
-    REQUIRE(std::holds_alternative<VideoState>(job));
-    CHECK(std::get<VideoState>(job).frame == 3);
-    check_draw(queue, 0, 3);
+    const auto* shown = std::get_if<VideoState>(&job);
+    REQUIRE(shown != nullptr);
+    CHECK(shown->frame == frame);
+}
+
+TEST_CASE("video: the newest scan-out keeps its place ahead of draws to other targets") {
+    VideoQueue queue;
+    REQUIRE(queue.enqueue(draw(0, 1)));
+    queue.scan_out(display(1, 0));
+    REQUIRE(queue.enqueue(draw(1, 2)));
+    queue.scan_out(display(2, 0));
+    CHECK(queue.skipped_presents == 1);
+    CHECK(queue.skipped_renders == 0);
+    check_draw(queue, 0, 1);
+    check_display(queue, 2);
+    check_draw(queue, 1, 2);
+}
+
+TEST_CASE("video: a target is never shown before the draw it waits for") {
+    VideoQueue queue;
+    REQUIRE(queue.enqueue(draw(0, 1)));
+    for (std::uint64_t frame = 1; frame < 20; ++frame) {
+        queue.scan_out(display(frame, (frame - 1) & 1));
+        REQUIRE(queue.enqueue(draw(frame & 1, frame + 1)));
+    }
+    // However far behind, the first picture is still shown, then the latest complete one.
+    check_draw(queue, 0, 1);
+    check_display(queue, 1);
+    check_draw(queue, 1, 18);
+    check_draw(queue, 0, 19);
+    check_display(queue, 19);
+    check_draw(queue, 1, 20);
+    VideoWork job;
     CHECK(queue.take_or_timeout(job, 0) == Status::Timeout);
 }
 

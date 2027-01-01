@@ -22,6 +22,7 @@ enum Scene : int {
     kContinue = 9,
     kMakers = 10,  // SEGA, then Arc System Works
     kWinner = 11,
+    kNewRival = 12,  // a second player joins
     kTitle = 14,
     kRanking = 15,
     kStaffRoll = 17,

@@ -432,6 +432,27 @@ void wait_outside(Frame& frame, std::span<const Polygon> pieces) {
     }
 }
 
+// What closes a fight when a second player joins: a comb of black lines from both sides, the only
+// time there are so many. Each is a thin one, a thicker one and one that fades.
+bool comb_line(const Polygon& p, std::span<const Vertex> v) {
+    constexpr std::uint32_t kPlain = 0x208984ec, kFading = 0x949184ec, kTextured = 8;
+    return (p.tsp == kPlain || p.tsp == kFading) && !(p.pcw & kTextured) && v.size() == 4 &&
+           !(v[0].base & 0xffffffu) && std::abs(v[3].y - v[0].y) < 20;
+}
+
+// They come from the edges of the old picture, so they spread to those of this one.
+bool spread_comb(Frame& frame) {
+    const auto& plain = frame.lists[0];
+    if (std::ranges::count_if(
+            plain, [&](const Polygon& p) { return comb_line(p, corners(frame, p)); }) < 60)
+        return false;
+    for (const auto& list : frame.lists)
+        for (const auto& p : list)
+            if (const auto v = corners(frame, p); comb_line(p, v))
+                for (auto& c : v) c.x = 320 + (c.x - 320) * (kSideRight - kSideLeft + 16) / 640;
+    return true;
+}
+
 // Curtains that close from both sides before "decide the destiny", and the flash between them: they
 // come from the edges of the wide picture, and close as far as they did.
 void curtain(Frame& frame, const Polygon& p) {
@@ -501,45 +522,45 @@ void cut(const std::span<Vertex> v, float Vertex::* at, float Vertex::* texture,
         }
 }
 
-// The sand behind the introductions goes on turned over, which shows where a fold meets its own
-// reflection. So other sand comes over that, from four tiles further in and as it is, fading in
-// over half a tile, from the side and from the top.
-void vary_sand(Frame& frame, std::span<const Polygon> pieces, std::vector<Polygon>& out) {
-    constexpr std::uint32_t kSeeThrough = 0x9491a4e4;
-    constexpr float kTile = 128, kFade = 64, kTop = 322;
-    for (const auto& p : pieces) {
+// The sand behind the introductions. Turned over, its lines would fold back at the edge of the old
+// picture. They run down towards it, so the further out, the further down what was turned over
+// moves, and the lines go on their way. Not the horizon.
+void bend_sand(Frame& frame, std::vector<Polygon>& out, std::size_t before) {
+    constexpr float kSteep = 0.9f, kLevel = 250, kFull = 380;
+    constexpr int kCells = 8;
+    const std::vector<Polygon> flat(out.begin() + static_cast<std::ptrdiff_t>(before), out.end());
+    out.resize(before);
+    for (const auto& p : flat) {
         const std::vector<Vertex> from(frame.vertices.begin() + p.first,
                                        frame.vertices.begin() + p.first + p.count);
         Run one;
         measure(one, from);
-        if (one.y0 < kTop - 1 || std::abs(one.x1 - one.x0 - kTile) > 1)
-            continue;
-        const bool left = std::abs(one.x0 - 3 * kTile) < 1, right = std::abs(one.x0 - kTile) < 1;
-        if (!left && !right)
-            continue;
-        const float by = (left ? -4 : 4) * kTile, edge = left ? 0.0f : 640.0f;
-        const float shown = left ? -kFade : 640 + kFade;
-        const bool top = one.y0 < kTop + 1;
-        for (const bool fading : {true, false})
-            for (const bool upper : {true, false}) {
-                if (upper && !top)
-                    continue;
-                auto extra = p;
-                extra.first = static_cast<std::uint32_t>(frame.vertices.size());
-                extra.tsp = kSeeThrough;
-                for (auto c : from) {
-                    c.x += by;
-                    frame.vertices.push_back(c);
+        const auto corner = [&](float x, float y) {
+            return *std::ranges::min_element(
+                from, {}, [&](const Vertex& c) { return std::abs(c.x - x) + std::abs(c.y - y); });
+        };
+        const Vertex a = corner(one.x0, one.y0), b = corner(one.x1, one.y0),
+                     c = corner(one.x0, one.y1);
+        for (int i = 0; i < kCells; ++i) {
+            auto strip = p;
+            strip.first = static_cast<std::uint32_t>(frame.vertices.size());
+            strip.count = 2 * (kCells + 1);
+            for (int k = 0; k <= kCells; ++k)
+                for (const int side : {i, i + 1}) {
+                    const float s = static_cast<float>(side) / kCells,
+                                t = static_cast<float>(k) / kCells;
+                    Vertex v = a;
+                    v.x = a.x + (b.x - a.x) * s;
+                    v.y = a.y + (c.y - a.y) * t;
+                    v.u = a.u + (b.u - a.u) * s + (c.u - a.u) * t;
+                    v.v = a.v + (b.v - a.v) * s + (c.v - a.v) * t;
+                    const float away = std::max({0.0f, -v.x, v.x - 640});
+                    v.y +=
+                        kSteep * away * std::clamp((v.y - kLevel) / (kFull - kLevel), 0.0f, 1.0f);
+                    frame.vertices.push_back(v);
                 }
-                const auto v = corners(frame, extra);
-                cut(v, &Vertex::x, &Vertex::u, shown, fading != left);
-                if (top)
-                    cut(v, &Vertex::y, &Vertex::v, kTop + kFade, upper);
-                for (auto& c : v)
-                    if (std::abs(c.x - edge) < 1 || (upper && std::abs(c.y - kTop) < 1))
-                        c.base &= 0xffffffu;
-                out.push_back(extra);
-            }
+            out.push_back(strip);
+        }
     }
 }
 
@@ -695,7 +716,7 @@ void shape(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
             return;
         const float grown = high / kLong * (kLong + 2 * kFurther);
         for (auto& c : v) {
-            const bool start = is(c.y, first ? 225 : 294);
+            const bool start = is(c.y, first ? 225.0f : 294.0f);
             const float to =
                 first ? 225 + kFurther - (start ? 0 : grown) : 294 - kFurther + (start ? 0 : grown);
             c.x -= (to - c.y) * kSlope;
@@ -960,15 +981,17 @@ void widen(Frame& frame, std::uint32_t scene) {
     }
     const bool fight = scene == kFight;
     still.next();
-    std::vector<Polygon> over;  // for the last list, which alone is see-through
+    const bool comb = fight && spread_comb(frame);
     for (auto& list : frame.lists) {
         std::vector<Polygon> out;
         out.reserve(list.size());
-        if (&list == &frame.lists[2])
-            out = std::move(over);
         for (const auto& run : find_runs(frame, list)) {
             const auto pieces = std::span(list).subspan(run.first, run.count);
             const bool across = run.x0 <= kNear && run.x1 >= 640 - kNear;
+            if (comb && !run.textured && comb_line(pieces[0], corners(frame, pieces[0]))) {
+                out.insert(out.end(), pieces.begin(), pieces.end());
+                continue;
+            }
             if (scene == kSelect && !run.textured && !across) {
                 select::shape(frame, pieces[0], out);
                 out.push_back(pieces[0]);
@@ -1034,6 +1057,21 @@ void widen(Frame& frame, std::uint32_t scene) {
             const float high = run.y1 - run.y0, size = (run.x1 - run.x0) * high;
             if (!run.upright)
                 continue;
+            if (scene == kNewRival) {
+                // The explosion, one picture of 17 tiles, and three times the rays over it, of 64,
+                // each of its own size. At their smallest they still have to reach the edges.
+                constexpr float kLarger = 1.3f;
+                const bool explosion = run.count == 17 && std::lround(depth * 1000) == 50,
+                           rays = run.count == 64;
+                if (explosion || rays)
+                    for (const auto& p : pieces)
+                        for (auto& c : corners(frame, p)) {
+                            c.x += (c.x - (run.x0 + run.x1) / 2) * (kLarger - 1);
+                            if (explosion)
+                                c.y += (c.y - (run.y0 + run.y1) / 2) * (kLarger - 1);
+                        }
+                continue;
+            }
             if (fight) {
                 // Stages have real art out there. What is made for the old picture rushes at the
                 // player from its middle: clouds before a fight. They start larger.
@@ -1072,13 +1110,13 @@ void widen(Frame& frame, std::uint32_t scene) {
                     mirror(frame, list, run, edge, sky ? kLogoFree : 0, out);
                     if (scene == kTitle && !sky)
                         vary_flames(frame, std::span(out).subspan(before));
+                    if (sand && run.y0 > 190 && run.x0 > -1 && run.x1 < 641)
+                        bend_sand(frame, out, before);
                 } else if (bar && std::abs(edge - (left ? 0 : 640)) <= kNear)
                     for (const auto& p : pieces) smear(frame, p, edge, out);
             }
             if (sky && background && run.x0 > -1 && run.x1 < 641)
                 vary_sky(frame, list, run, out);
-            if (sand && background && run.x0 > -1 && run.x1 < 641)
-                vary_sand(frame, pieces, &list == &frame.lists[2] ? out : over);
         }
         list = std::move(out);
     }
