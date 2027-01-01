@@ -522,6 +522,31 @@ void cut(const std::span<Vertex> v, float Vertex::* at, float Vertex::* texture,
         }
 }
 
+// The continue screen has a planet across nearly all of it. Only the stars beside it go on, back
+// and forth.
+void more_stars(Frame& frame, std::span<const Polygon> pieces, bool left,
+                std::vector<Polygon>& out) {
+    const float edge = left ? 0.0f : 640.0f, way = left ? -1.0f : 1.0f, strip = left ? 46.0f : 38.0f;
+    for (const auto& piece : pieces) {
+        std::vector<Vertex> from(frame.vertices.begin() + piece.first,
+                                 frame.vertices.begin() + piece.first + piece.count);
+        if (!std::ranges::any_of(from, [&](const Vertex& c) { return std::abs(c.x - edge) < 1; }))
+            continue;
+        cut(from, &Vertex::x, &Vertex::u, edge - way * strip, left);
+        for (int turn = 0; static_cast<float>(turn) * strip < kSideRight - 640; ++turn) {
+            auto p = piece;
+            p.first = static_cast<std::uint32_t>(frame.vertices.size());
+            p.isp &= ~(3u << 27);
+            for (auto c : from) {
+                const float inwards = (edge - c.x) * way, begins = static_cast<float>(turn) * strip;
+                c.x = edge + way * (begins + (turn % 2 ? strip - inwards : inwards));
+                frame.vertices.push_back(c);
+            }
+            out.push_back(p);
+        }
+    }
+}
+
 // The sand behind the introductions. Turned over, its lines would fold back at the edge of the old
 // picture. They run down towards it, so the further out, the further down what was turned over
 // moves, and the lines go on their way. Not the horizon.
@@ -1105,7 +1130,9 @@ void widen(Frame& frame, std::uint32_t scene) {
                 if (left ? edge > kNear || edge < kSideLeft
                          : edge < 640 - kNear || edge > kSideRight)
                     continue;
-                if (background && !bar) {
+                if (background && scene == kContinue) {
+                    more_stars(frame, pieces, left, out);
+                } else if (background && !bar) {
                     const auto before = out.size();
                     mirror(frame, list, run, edge, sky ? kLogoFree : 0, out);
                     if (scene == kTitle && !sky)
