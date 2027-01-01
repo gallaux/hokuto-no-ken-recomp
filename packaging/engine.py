@@ -38,10 +38,16 @@ def resource(kind: int, name: int, data: bytes) -> bytes:
 
 
 def icon(path: Path) -> None:
-    """Windows' icon, as a .res file: one PNG of 256 x 256."""
-    picture = (ROOT / 'packaging' / 'icon.png').read_bytes()
-    group = struct.pack('<3H', 0, 1, 1) + struct.pack('<4B2HIH', 0, 0, 0, 0, 1, 32, len(picture), 1)
-    path.write_bytes(resource(0, 0, b'') + resource(3, 1, picture) + resource(14, 1, group))
+    """Windows' icon, packaging/icon.ico, as a .res file."""
+    data = (ROOT / 'packaging' / 'icon.ico').read_bytes()
+    count = struct.unpack_from('<H', data, 4)[0]
+    pictures, group = b'', data[:6]
+    for i in range(count):
+        entry = data[6 + 16 * i : 22 + 16 * i]
+        size, at = struct.unpack_from('<2I', entry, 8)
+        pictures += resource(3, i + 1, data[at : at + size])
+        group += entry[:12] + struct.pack('<H', i + 1)
+    path.write_bytes(resource(0, 0, b'') + pictures + resource(14, 1, group))
 
 
 def wrapper(zig: Path, tool: str) -> Path:

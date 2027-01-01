@@ -395,6 +395,61 @@ void vary_flames(Frame& frame, std::span<const Polygon> added) {
         }
 }
 
+// Curtains that close from both sides before "decide the destiny", and the flash between them: they
+// come from the edges of the wide picture, and close as far as they did.
+void curtain(Frame& frame, const Polygon& p) {
+    constexpr float kClosed = 160;
+    for (auto& c : corners(frame, p)) {
+        const bool left = c.x < 320;
+        const float in = left ? c.x : 640 - c.x;  // from the old edge
+        const float out = std::max(0.0f, 1 - std::max(in, 0.0f) / kClosed) * -kSideLeft;
+        c.x += left ? -out : out;
+    }
+}
+
+// The brick walls at both sides of a fighter's introduction, drawn in lines: two bricks more on
+// either side.
+bool extend_wall(Frame& frame, const Polygon& p, const Run& run, std::vector<Polygon>& out) {
+    constexpr std::uint32_t kLine = 0x208984ec;
+    constexpr float kBricks = 126.6f, kWall = 160;
+    if (p.tsp != kLine || run.y1 - run.y0 > 70 || run.x1 - run.x0 > 70)
+        return false;
+    const float middle = (run.x0 + run.x1) / 2;
+    if (middle > kWall && middle < 640 - kWall)
+        return true;
+    const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                   frame.vertices.begin() + p.first + p.count);
+    auto extra = p;
+    extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+    for (auto c : from) {
+        c.x += middle < 320 ? -kBricks : kBricks;
+        frame.vertices.push_back(c);
+    }
+    out.push_back(extra);
+    return true;
+}
+
+// The rain of the heliport: lines one pixel wide, anywhere in the old picture. It falls in the same
+// pattern on both sides of it.
+bool repeat_rain(Frame& frame, const Polygon& p, const Run& run, std::vector<Polygon>& out) {
+    constexpr std::uint32_t kRain = 0x849184ec;
+    if (p.tsp != kRain || std::abs(run.x1 - run.x0 - 1) > 0.1f || run.y1 - run.y0 < 40)
+        return false;
+    const float way = run.x0 < kSideRight - 640 ? 640.0f : run.x0 > 640 + kSideLeft ? -640.0f : 0;
+    if (way == 0)
+        return true;
+    const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                   frame.vertices.begin() + p.first + p.count);
+    auto extra = p;
+    extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+    for (auto c : from) {
+        c.x += way;
+        frame.vertices.push_back(c);
+    }
+    out.push_back(extra);
+    return true;
+}
+
 // Ends a piece at `limit` of one direction; its texture ends there as well.
 void cut(const std::span<Vertex> v, float Vertex::* at, float Vertex::* texture, float limit,
          bool above) {
@@ -463,6 +518,8 @@ bool is(float a, float b) {
     return std::abs(a - b) < 1;
 }
 
+constexpr std::uint32_t kStripe = 0xffff0000;
+
 std::uint32_t blend(std::uint32_t a, std::uint32_t b, float part) {
     std::uint32_t mixed = 0;
     for (int shift = 0; shift < 32; shift += 8) {
@@ -472,6 +529,20 @@ std::uint32_t blend(std::uint32_t a, std::uint32_t b, float part) {
     }
     return mixed;
 }
+
+// The boxes unfold as they come and flatten as they go: a place of the resting box, at this moment.
+struct Stretch {
+    float sx, tx, sy, ty;
+    void back(Vertex& c) const {
+        c.x = (c.x - tx) / sx;
+        c.y = (c.y - ty) / sy;
+    }
+    void on(Vertex& c) const {
+        c.x = c.x * sx + tx;
+        c.y = c.y * sy + ty;
+    }
+    bool sound() const { return sx > 0.2f && sx < 5 && std::abs(sy) > 0.01f && std::abs(sy) < 5; }
+};
 
 // The slanted end of a fill at a height, below its step or above it.
 float end_at(const Box& box, float y, bool below) {
@@ -522,20 +593,59 @@ void shape(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
         stretch(frame, p);
         return;
     }
-    if (is(high, 227)) {  // a stripe: further along its own way
-        for (auto& c : v) {
-            const float further = c.y > top + 1 ? 70.0f : -70.0f;
-            c.y += further;
-            c.x -= further * 392 / 227;
+    if (v[0].base == kStripe && (is(v[1].x, v[3].x) || is(v[0].x, v[2].x)) && !is(v[0].x, v[1].x)) {
+        // A stripe on its way out, wiped from the side it came from.
+        const bool from_left = is(v[1].x, v[3].x);
+        const int a = from_left ? 1 : 0, b = from_left ? 3 : 2;
+        const float at = v[static_cast<std::size_t>(a)].x;
+        const float by = from_left ? kSideLeft * (1 - std::clamp(at / 376, 0.0f, 1.0f))
+                                   : -kSideLeft * std::clamp((at - 312) / 328, 0.0f, 1.0f);
+        for (const int k : {a, b}) {
+            auto& c = v[static_cast<std::size_t>(k)];
+            c.x += by;
+            c.y -= by * 227 / 392;
         }
         return;
     }
-    for (const auto& box : {kRed, kBlue})
-        if (std::abs(top + high / 2 - box.y) < 30 &&
-            std::ranges::any_of(v, [&](const Vertex& c) { return is(c.x, box.open); })) {
-            fill(frame, p, box, out);
+    if (v[0].base == kStripe && is(v[2].x - v[0].x, 70)) {
+        // A stripe, along its own way. It grows out of the corner where the old picture ended: one
+        // from the left, up to 225, the other from the right, down from 294.
+        constexpr float kLong = 227, kFurther = 70, kSlope = 392.0f / 227;
+        const bool first = is(top + high, 225);
+        if (!first && !is(top, 294))
             return;
+        const float grown = high / kLong * (kLong + 2 * kFurther);
+        for (auto& c : v) {
+            const bool start = is(c.y, first ? 225 : 294);
+            const float to =
+                first ? 225 + kFurther - (start ? 0 : grown) : 294 - kFurther + (start ? 0 : grown);
+            c.x -= (to - c.y) * kSlope;
+            c.y = to;
         }
+        return;
+    }
+    for (const auto& box : {kRed, kBlue}) {
+        const bool red = box.join < 320;
+        const int shut = red ? 2 : 0, open = red ? 0 : 2;  // the first corner of either side
+        const auto colour = v[0].base;
+        const bool upper = colour == (red ? 0xffff0000u : 0xff0000ffu);
+        if ((!upper && colour != (red ? 0xc0800000u : 0xc0000080u)) ||
+            std::abs(v[open].x - v[open + 1].x) > 0.5f || std::abs(v[0].y - v[1].y) < 0.1f)
+            continue;
+        const float y0 = upper ? box.y - 36 : box.step, y1 = upper ? box.step : box.y + 36;
+        Stretch now{(v[shut].x - v[open].x) / (box.end[upper ? 0 : 2] - box.open), 0,
+                    (v[1].y - v[0].y) / (y1 - y0), 0};
+        now.tx = v[open].x - now.sx * box.open;
+        now.ty = v[0].y - now.sy * y0;
+        if (!now.sound())
+            return;
+        for (auto& c : v) now.back(c);
+        const auto before = frame.vertices.size();
+        fill(frame, p, box, out);
+        for (auto& c : corners(frame, p)) now.on(c);
+        for (auto at = before; at < frame.vertices.size(); ++at) now.on(frame.vertices[at]);
+        return;
+    }
 }
 
 // The boxes' stone frames, from tiles of 64, and the rail, one picture 1024 wide.
@@ -554,28 +664,53 @@ void picture(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
         }
         out.push_back(extra);
     };
-    if (is(one.x0, 0) && is(one.x1, 1024) && is(one.y1 - one.y0, 64)) {
+    const float wide = one.x1 - one.x0, high = one.y1 - one.y0;
+    if (one.y0 > 387 && one.y1 < 463 && high > 63 && high < 72 &&
+        (wide > 600 || (one.x0 < 2 && one.x1 > 2))) {
+        // The rail, which slides in from the right and out to the left. It is level at both ends.
         float u0 = 0, u1 = 0;
-        for (const auto& c : from) (c.x < 1 ? u0 : u1) = c.u;
-        for (const bool left : {true, false})
+        for (const auto& c : from) (is(c.x, one.x0) ? u0 : u1) = c.u;
+        const auto end = [&](float at, float x0, float x1) {
             add([&](Vertex& c) {
-                c.u = left ? u0 : u0 + (u1 - u0) * 638 / 1024;
-                c.x = left ? (c.x < 1 ? kSideLeft : 0) : (c.x < 1 ? 639 : kSideRight);
+                c.x = is(c.x, one.x0) ? x0 : x1;
+                c.u = u0 + (u1 - u0) * (at - one.x0) / wide;
             });
+        };
+        if (one.x0 < 638 && one.x1 > 639)
+            end(638, 639, kSideRight);
+        if (one.x0 < 2)
+            end(one.x0, kSideLeft, one.x0);
         return;
     }
-    if (!is(one.x1 - one.x0, 64) || !is(one.y1 - one.y0, 64))
+    if (one.x1 > 2000 && one.y0 > 230 && one.y1 < 345) {
+        // The lines behind "select your character" unroll from the middle to the left.
+        constexpr float kStart = 252, kEnd = -7;
+        for (auto& c : corners(frame, p))
+            if (is(c.x, one.x0))
+                c.x += (kSideLeft - kEnd) * (kStart - one.x0) / (kStart - kEnd);
         return;
-    const auto on_grid = [&](float x, float y) {
-        const float across = (one.x0 - x) / 64, down = (one.y0 - y) / 64;
-        return across > -0.01f && across < 4.01f && down > -0.01f && down < 1.01f &&
-               std::abs(across - std::round(across)) < 0.01f &&
-               std::abs(down - std::round(down)) < 0.01f;
-    };
-    for (const auto& [x, y, box] : {std::tuple{-38.0f, 32.0f, kRed}, {358, 334, kBlue}}) {
-        if (!on_grid(x, y))
-            continue;
-        const bool left = box.join < 320;
+    }
+}
+
+// The stone frame of a box: ten tiles of 64. The red one is the blue one turned by half.
+void border(Frame& frame, std::span<const Polygon> tiles, std::vector<Polygon>& out) {
+    const auto v = corners(frame, tiles[0]);
+    if (v.size() != 4)
+        return;
+    const bool left = v[0].x > v[3].x;
+    const auto& box = left ? kRed : kBlue;
+    Stretch now{std::abs(v[3].x - v[0].x) / 64, 0, (v[3].y - v[0].y) / (left ? -64.0f : 64.0f), 0};
+    now.tx = v[0].x - now.sx * (left ? 282 : 358);
+    now.ty = v[0].y - now.sy * (left ? 160 : 334);
+    if (!now.sound())
+        return;
+    const auto before = frame.vertices.size();
+    for (const auto& p : tiles) {
+        for (auto& c : corners(frame, p)) now.back(c);
+        const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                       frame.vertices.begin() + p.first + p.count);
+        Run one;
+        measure(one, from);
         cut(corners(frame, p), &Vertex::x, &Vertex::u, box.join, !left);
         if (left ? one.x1 <= box.join : one.x0 >= box.join)
             for (auto& c : corners(frame, p)) c.x = box.join;
@@ -587,18 +722,58 @@ void picture(Frame& frame, const Polygon& p, std::vector<Polygon>& out) {
                         high = std::min(to_x, std::max(a, b));
             if (high <= low)
                 continue;
-            add([&](Vertex& c) {
+            auto extra = p;
+            extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+            extra.isp &= ~(3u << 27);
+            for (auto c : from) {
                 c.x = 2 * box.x - c.x;
                 c.y = 2 * box.y - c.y;
-            });
-            const auto v = corners(frame, out.back());
-            cut(v, &Vertex::x, &Vertex::u, low, false);
-            cut(v, &Vertex::x, &Vertex::u, high, true);
-            for (auto& c : v) {
+                frame.vertices.push_back(c);
+            }
+            out.push_back(extra);
+            const auto w = corners(frame, extra);
+            cut(w, &Vertex::x, &Vertex::u, low, false);
+            cut(w, &Vertex::x, &Vertex::u, high, true);
+            for (auto& c : w) {
                 const float part = (c.x - box.join) / (box.faded - box.join);
                 c.base = blend(c.base, c.base & 0xffffffu, std::clamp(part, 0.0f, 1.0f));
             }
         }
+    }
+    for (const auto& p : tiles)
+        for (auto& c : corners(frame, p)) now.on(c);
+    for (auto at = before; at < frame.vertices.size(); ++at) now.on(frame.vertices[at]);
+}
+
+// His art ends 33 short of his picture's outer side. It goes on from there in one colour.
+void raoh_flash(Frame& frame, std::span<const Polygon> pieces, const Run& run,
+                std::vector<Polygon>& out) {
+    const float scale = (run.x1 - run.x0) / 512;
+    const bool left = run.x0 + run.x1 < 640;
+    const float end = left ? run.x0 + 34 * scale : run.x1 - 34 * scale;
+    const float side = left ? kSideLeft : kSideRight;
+    if (left ? end <= side : end >= side)
+        return;
+    for (const auto& p : pieces) {
+        const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                       frame.vertices.begin() + p.first + p.count);
+        Run one;
+        measure(one, from);
+        if (one.x0 >= end || one.x1 <= end)
+            continue;
+        float u0 = 0, u1 = 0;
+        for (const auto& c : from) (std::abs(c.x - one.x0) < 1 ? u0 : u1) = c.u;
+        const float u =
+            u0 + (u1 - u0) * (end + (left ? 2 : -2) * scale - one.x0) / (one.x1 - one.x0);
+        auto extra = p;
+        extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+        extra.isp &= ~(3u << 27);
+        for (auto c : from) {
+            c.x = (std::abs(c.x - one.x0) < 1) == left ? side : end;
+            c.u = u;
+            frame.vertices.push_back(c);
+        }
+        out.push_back(extra);
     }
 }
 }  // namespace select
@@ -670,13 +845,20 @@ void widen(Frame& frame, std::uint32_t scene) {
         for (const auto& run : find_runs(frame, list)) {
             const auto pieces = std::span(list).subspan(run.first, run.count);
             const bool across = run.x0 <= kNear && run.x1 >= 640 - kNear;
-            if (scene == kSelect && !run.textured) {
+            if (scene == kSelect && !run.textured && !across) {
                 select::shape(frame, pieces[0], out);
                 out.push_back(pieces[0]);
                 continue;
             }
+            if (!run.textured && ((fight && repeat_rain(frame, pieces[0], run, out)) ||
+                                  (scene == kVersus && extend_wall(frame, pieces[0], run, out)))) {
+                out.push_back(pieces[0]);
+                continue;
+            }
             if (!run.textured) {
-                if (across || run.y1 - run.y0 >= 400)
+                if (fight && !across && run.y1 - run.y0 >= 470 && run.x0 >= -1 && run.x1 <= 641)
+                    curtain(frame, pieces[0]);
+                else if (across || run.y1 - run.y0 >= 400)
                     stretch(frame, pieces[0]);
                 out.push_back(pieces[0]);
                 continue;
@@ -710,9 +892,22 @@ void widen(Frame& frame, std::uint32_t scene) {
                 continue;
             }
             out.insert(out.end(), pieces.begin(), pieces.end());
-            if (scene == kSelect && depth > 0.0000665f && depth < 0.0000670f)
-                for (std::size_t i = run.first; i < run.first + run.count; ++i)
-                    select::picture(frame, list[i], out);
+            // The History album: the steel plate at its right, and the label of the chosen row, go
+            // on.
+            const long steel = scene == kTitle && run.count == 1 ? std::lround(depth * 1e7f) : 0;
+            if (steel == 289855 && run.x1 > 630 && run.x1 < 641)
+                smear(frame, pieces[0], run.x1, out);
+            if ((steel == 299401 || steel == 294551) && std::abs(run.x0) < 1 && run.x1 > 470)
+                smear(frame, pieces[0], run.x0, out);
+            // The white shape of a portrait that was just chosen. Raoh's stops short of the edge.
+            if (scene == kSelect && layer > 66700 && layer < 66711 && run.count == 46)
+                select::raoh_flash(frame, pieces, run, out);
+            constexpr long kBorder = 66729;
+            if (scene == kSelect && layer == kBorder && run.count % 10 == 0)
+                for (std::size_t i = 0; i < run.count; i += 10)
+                    select::border(frame, pieces.subspan(i, 10), out);
+            else if (scene == kSelect && run.count == 1 && depth > 0.0000665f && depth < 0.0000670f)
+                select::picture(frame, pieces[0], out);
             if (fight && across)
                 for (std::size_t i = run.first; i < run.first + run.count; ++i)
                     lengthen(frame, list[i], out);

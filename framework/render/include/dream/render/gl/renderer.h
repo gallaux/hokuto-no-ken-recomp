@@ -93,7 +93,7 @@ private:
     unsigned geometry_program_ = 0, present_program_ = 0;
     unsigned vao_ = 0, vertices_ = 0, fog_buffer_ = 0;
     int geometry_clip_ = -1, geometry_flags_ = -1, geometry_alpha_ = -1, geometry_tile_ = -1,
-        geometry_across_ = -1;
+        geometry_across_ = -1, geometry_range_ = -1;
     int present_vertical_ = -1, present_texel_ = -1, present_taps_ = -1;
 
     std::span<const std::uint8_t> vram_;

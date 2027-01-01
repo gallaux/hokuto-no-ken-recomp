@@ -52,6 +52,9 @@ on both and stays.
 | START at the character select | nothing, or Ken-Oh on Raoh | also goes back to the menu, while nobody is on Raoh |
 | Character select in widescreen | | the black bar, the red stripes and the rail go on to both edges. The two players' boxes, open at the side of the old picture, are closed there with their own slanted end. Raoh stands four pixels further out, to reach the edge |
 | Title in widescreen | | the sky goes on at both sides, mixed from other parts of itself |
+| Rain at the heliport in widescreen | | falls over the whole width |
+| Brick walls of the introductions, steel plates of the History album in widescreen | | go on to both edges |
+| "Decide the destiny" in widescreen | | its curtains close from the edges of the wide picture |
 | Supers in widescreen | | the lightning behind them goes on to both edges, and the large portraits of Toki, Rei and Souther, cut off where the 4:3 picture ends, stand at the edge |
 | DISPLAY in Training | OFF, INPUT, DAMAGE, BOTH | also HITBOXES and ALL |
 | VS ONLINE | | a ninth line in the main menu, which ends lower |

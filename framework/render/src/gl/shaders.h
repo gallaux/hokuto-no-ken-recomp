@@ -40,6 +40,7 @@ uniform vec4 clip_rect;
 // xy is the origin in texels. zw is the inverse page side and tile side for
 // ordinary tiles, or the ownership mask offset and negative scale for softening.
 uniform vec4 sprite_tile;
+uniform vec4 uv_range;  // a part of a larger sheet: what is its own
 uniform uvec2 flags;
 uniform float alpha_ref;
 in vec3 vertex_uv;
@@ -126,6 +127,8 @@ void main() {
             if ((mode & 1024u) == 0u)
                 local = floor(local) + 0.5;
             uv = (sprite_tile.xy + local) * sprite_tile.z;
+        } else if (sprite_tile.w == 0.0) {
+            uv = clamp(uv, uv_range.xy, uv_range.zw);
         }
         uint pal_mode = (mode >> 11u) & 3u;
         uint pal_base = (mode >> 13u) & 1023u;

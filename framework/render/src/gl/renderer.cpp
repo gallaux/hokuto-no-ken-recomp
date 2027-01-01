@@ -1,6 +1,7 @@
 #include "dream/render/gl/renderer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -186,6 +187,37 @@ struct DrawItem {
     bool translucent, punch_through;
 };
 
+constexpr std::array<float, 4> kWholeTexture{-1e9f, -1e9f, 1e9f, 1e9f};
+
+// An upright picture cut from a larger sheet, such as a digit: the middles of its outermost texels,
+// so that neither smoothing nor a pixel on its very edge takes in what lies beside it there. At the
+// guest's own size that never shows, at others it does.
+std::array<float, 4> own_texels(const Frame& frame, const Polygon& p) {
+    if (p.count != 4)
+        return kWholeTexture;
+    const auto* v = frame.vertices.data() + p.first;
+    float u0 = v[0].u, u1 = u0, v0 = v[0].v, v1 = v0;
+    for (int i = 1; i < 4; ++i) {
+        u0 = std::min(u0, v[i].u), u1 = std::max(u1, v[i].u);
+        v0 = std::min(v0, v[i].v), v1 = std::max(v1, v[i].v);
+    }
+    if (u0 < 0.0f || v0 < 0.0f || u1 > 1.0f || v1 > 1.0f)
+        return kWholeTexture;
+    for (int i = 0; i < 4; ++i)
+        if ((v[i].u != u0 && v[i].u != u1) || (v[i].v != v0 && v[i].v != v1))
+            return kWholeTexture;
+    const auto wide = static_cast<float>(8u << tsp_u_size(p.tsp)),
+               high = static_cast<float>(8u << tsp_v_size(p.tsp));
+    const auto first = [](float at, float size) {
+        return (std::floor(at * size + 0.01f) + 0.5f) / size;
+    };
+    const auto last = [](float at, float size) {
+        return (std::ceil(at * size - 0.01f) - 0.5f) / size;
+    };
+    const std::array own{first(u0, wide), first(v0, high), last(u1, wide), last(v1, high)};
+    return own[0] <= own[2] && own[1] <= own[3] ? own : kWholeTexture;
+}
+
 }  // namespace
 
 Renderer::~Renderer() {
@@ -261,6 +293,7 @@ bool Renderer::create_shaders() {
     geometry_alpha_ = api.GetUniformLocation(geometry_program_, "alpha_ref");
     geometry_tile_ = api.GetUniformLocation(geometry_program_, "sprite_tile");
     geometry_across_ = api.GetUniformLocation(geometry_program_, "across");
+    geometry_range_ = api.GetUniformLocation(geometry_program_, "uv_range");
     api.UseProgram(present_program_);
     api.Uniform1i(api.GetUniformLocation(present_program_, "source_texture"), 0);
     present_vertical_ = api.GetUniformLocation(present_program_, "vertical_uv");
@@ -610,6 +643,8 @@ bool Renderer::render(Target& target, Frame& frame, float alpha_ref, const FogSe
     api.Uniform4fv(geometry_clip_, 1, clip.data());
     std::array<float, 4> tile{};
     api.Uniform4fv(geometry_tile_, 1, tile.data());
+    auto range = kWholeTexture;
+    api.Uniform4fv(geometry_range_, 1, range.data());
     const auto sprite_sampler = linear_atlas_.size() ? sampler(0, false) : 0;
     for (const auto& item : items) {
         const auto& p = *item.polygon;
@@ -676,6 +711,12 @@ bool Renderer::render(Target& target, Frame& frame, float alpha_ref, const FogSe
         if (tile != binding.tile) {
             tile = binding.tile;
             api.Uniform4fv(geometry_tile_, 1, tile.data());
+        }
+        const auto next_range =
+            binding.image && tile[3] == 0.0f ? own_texels(frame, p) : kWholeTexture;
+        if (range != next_range) {
+            range = next_range;
+            api.Uniform4fv(geometry_range_, 1, range.data());
         }
 
         GLuint next_mode = tsp_shading_instruction(p.tsp) | (tsp_fog_control(p.tsp) << 7);

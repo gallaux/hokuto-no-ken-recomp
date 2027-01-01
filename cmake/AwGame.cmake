@@ -174,6 +174,9 @@ function(aw_add_game)
       endif()
     endif()
     dream_target_defaults(${_exe})
+    if(MSVC AND NOT AW_PAYLOAD_CRC32)  # packaging/engine.py brings its own
+      target_sources(${_exe} PRIVATE "${PROJECT_SOURCE_DIR}/packaging/icon.rc")
+    endif()
     if(AW_MINGW_BUILD AND CMAKE_SIZEOF_VOID_P EQUAL 4)
       # The SJLJ dispatcher runs on the calling thread, not a 16 MiB fiber.
       target_link_options(${_exe} PRIVATE -Wl,--stack,16777216)

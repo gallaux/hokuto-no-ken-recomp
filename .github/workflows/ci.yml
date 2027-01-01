@@ -151,7 +151,7 @@ jobs:
             macOS) ditto -xk "$GITHUB_WORKSPACE"/build/release/*.zip . ;;
             Windows) 7z x -y "$GITHUB_WORKSPACE"/build/release/*.zip > /dev/null ;;
           esac
-          for folder in *; do [ -d "$folder" ] && python "$GITHUB_WORKSPACE/packaging/check.py" "$folder"; done
+          for folder in *; do if [ -d "$folder" ]; then python "$GITHUB_WORKSPACE/packaging/check.py" "$folder"; fi; done
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.system }}

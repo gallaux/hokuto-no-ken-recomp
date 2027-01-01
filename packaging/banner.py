@@ -1,8 +1,10 @@
-"""Draws docs/images/banner.png and packaging/icon.png: the Big Dipper, the seven stars of the north, and the star beside it. Nothing of the
+"""Draws docs/images/banner.png, packaging/icon.png and icon.ico: the Big Dipper, the seven stars of the north, and the star beside it. Nothing of the
 game is in them. Needs Pillow and NumPy, and a heavy font: banner.py FONT.ttf"""
 
 from __future__ import annotations
 
+import io
+import struct
 import sys
 from pathlib import Path
 
@@ -52,13 +54,57 @@ def stars(down: int = 0) -> Image.Image:
     return shine(picture, (OMEN[0], OMEN[1] + down), 5, (255, 70, 50))
 
 
+def small(size: int) -> Image.Image:
+    """The stars in a square with round corners, leaning to fill it. Each size is drawn for itself: the smaller, the bolder."""
+    more = 2048 // size
+    n = size * more
+    y, x = np.mgrid[0:n, 0:n] / n
+    glow = np.exp(-(((x - 0.45) / 0.5) ** 2 + ((y - 0.5) / 0.42) ** 2))
+    ground = np.stack([6 + 22 * glow, 10 + 44 * glow, 30 + 130 * glow], axis=-1)
+    lean = np.radians(24)
+    points = np.array([*DIPPER, OMEN], float) - (212, 138)
+    points = points @ np.array([[np.cos(lean), np.sin(lean)], [-np.sin(lean), np.cos(lean)]]) / 366 + 0.5
+    bold = max(1.0, (48 / size) ** 0.75)
+    picture = Image.fromarray(np.clip(ground, 0, 255).astype(np.uint8))
+    draw = ImageDraw.Draw(picture, 'RGBA')
+    at = [tuple(p * n) for p in points]
+    for a, b in LINES:
+        draw.line([*at[a], *at[b]], fill=(150, 190, 255, 120 if size > 32 else 150), width=round(0.009 * bold * n))
+    light = np.zeros((n, n, 3))
+    for k, (px, py) in enumerate(points):
+        omen = k == len(DIPPER)
+        colour = np.array((255, 62, 44) if omen else (205, 224, 255))
+        width = (0.021 if omen else 0.027) * bold
+        dx, dy = x - px, y - py
+        far = np.hypot(dx, dy)
+        star = 1.7 * np.exp(-((far / width) ** 4))
+        if size >= 48:
+            star += 0.45 * np.exp(-far / (width * 1.5))
+            star += 0.9 * np.exp(-np.abs(dx) / (width * 2.4)) * np.exp(-((dy / (width * 0.16)) ** 2))
+            star += 0.9 * np.exp(-np.abs(dy) / (width * 2.4)) * np.exp(-((dx / (width * 0.16)) ** 2))
+        light += star[..., None] * colour
+    picture = Image.fromarray(np.clip(np.asarray(picture) + light, 0, 255).astype(np.uint8))
+    shape = Image.new('L', (n, n))
+    ImageDraw.Draw(shape).rounded_rectangle((0, 0, n - 1, n - 1), 0.19 * n, fill=255)
+    picture.putalpha(shape)
+    return picture.resize((size, size), Image.Resampling.LANCZOS)
+
+
 def icon() -> None:
-    """The stars alone, in a square with round corners."""
-    whole = stars(down=46).crop((32 * BIG, 0, 392 * BIG, HIGH * BIG)).resize((1024, 1024), Image.Resampling.LANCZOS)
-    shape = Image.new('L', whole.size)
-    ImageDraw.Draw(shape).rounded_rectangle((0, 0, 1023, 1023), 200, fill=255)
-    whole.putalpha(shape)
-    whole.resize((256, 256), Image.Resampling.LANCZOS).save(Path(__file__).with_name('icon.png'), optimize=True)
+    """icon.png for Linux and the Mac, icon.ico with all its sizes for Windows."""
+    sizes = [small(n) for n in (256, 128, 64, 48, 32, 24, 16)]
+    here = Path(__file__)
+    sizes[0].save(here.with_name('icon.png'), optimize=True)
+    files = []
+    for picture in sizes:
+        made = io.BytesIO()
+        picture.save(made, 'PNG', optimize=True)
+        files.append((picture.width, made.getvalue()))
+    at, table = 6 + 16 * len(files), b''
+    for size, data in files:
+        table += struct.pack('<4B2H2I', size % 256, size % 256, 0, 0, 1, 32, len(data), at)
+        at += len(data)
+    here.with_name('icon.ico').write_bytes(struct.pack('<3H', 0, 1, len(files)) + table + b''.join(data for _, data in files))
 
 
 def main() -> None:
