@@ -501,6 +501,48 @@ void cut(const std::span<Vertex> v, float Vertex::* at, float Vertex::* texture,
         }
 }
 
+// The sand behind the introductions goes on turned over, which shows where a fold meets its own
+// reflection. So other sand comes over that, from four tiles further in and as it is, fading in
+// over half a tile, from the side and from the top.
+void vary_sand(Frame& frame, std::span<const Polygon> pieces, std::vector<Polygon>& out) {
+    constexpr std::uint32_t kSeeThrough = 0x9491a4e4;
+    constexpr float kTile = 128, kFade = 64, kTop = 322;
+    for (const auto& p : pieces) {
+        const std::vector<Vertex> from(frame.vertices.begin() + p.first,
+                                       frame.vertices.begin() + p.first + p.count);
+        Run one;
+        measure(one, from);
+        if (one.y0 < kTop - 1 || std::abs(one.x1 - one.x0 - kTile) > 1)
+            continue;
+        const bool left = std::abs(one.x0 - 3 * kTile) < 1, right = std::abs(one.x0 - kTile) < 1;
+        if (!left && !right)
+            continue;
+        const float by = (left ? -4 : 4) * kTile, edge = left ? 0.0f : 640.0f;
+        const float shown = left ? -kFade : 640 + kFade;
+        const bool top = one.y0 < kTop + 1;
+        for (const bool fading : {true, false})
+            for (const bool upper : {true, false}) {
+                if (upper && !top)
+                    continue;
+                auto extra = p;
+                extra.first = static_cast<std::uint32_t>(frame.vertices.size());
+                extra.tsp = kSeeThrough;
+                for (auto c : from) {
+                    c.x += by;
+                    frame.vertices.push_back(c);
+                }
+                const auto v = corners(frame, extra);
+                cut(v, &Vertex::x, &Vertex::u, shown, fading != left);
+                if (top)
+                    cut(v, &Vertex::y, &Vertex::v, kTop + kFade, upper);
+                for (auto& c : v)
+                    if (std::abs(c.x - edge) < 1 || (upper && std::abs(c.y - kTop) < 1))
+                        c.base &= 0xffffffu;
+                out.push_back(extra);
+            }
+    }
+}
+
 // The clouds behind "next stage" are one pattern of 320x240, laid twice side by side. It goes on
 // both ways. Its pictures are a little larger than that: where two meet, light was added twice, a
 // bright line.
@@ -918,9 +960,12 @@ void widen(Frame& frame, std::uint32_t scene) {
     }
     const bool fight = scene == kFight;
     still.next();
+    std::vector<Polygon> over;  // for the last list, which alone is see-through
     for (auto& list : frame.lists) {
         std::vector<Polygon> out;
         out.reserve(list.size());
+        if (&list == &frame.lists[2])
+            out = std::move(over);
         for (const auto& run : find_runs(frame, list)) {
             const auto pieces = std::span(list).subspan(run.first, run.count);
             const bool across = run.x0 <= kNear && run.x1 >= 640 - kNear;
@@ -1004,7 +1049,10 @@ void widen(Frame& frame, std::uint32_t scene) {
             // The warning and the SEGA screen are lettering on one plain colour: that goes on. So
             // do bars, except on the character select.
             const bool plain = scene == kBootWarning || scene == kMakers;
-            const bool bar = plain || (high < 150 && scene != kTitle && scene != kSelect && across);
+            // A row of the sand behind the introductions is as low as a bar, but a picture.
+            const bool sand = scene == kVersus && run.count >= 4;
+            const bool bar =
+                plain || (high < 150 && scene != kTitle && scene != kSelect && !sand && across);
             // The title's logo is one picture as wide as the screen, and hangs above its top.
             const bool logo = scene == kTitle && run.count == 1 && run.y0 < -1;
             const bool background = across && !logo &&
@@ -1029,6 +1077,8 @@ void widen(Frame& frame, std::uint32_t scene) {
             }
             if (sky && background && run.x0 > -1 && run.x1 < 641)
                 vary_sky(frame, list, run, out);
+            if (sand && background && run.x0 > -1 && run.x1 < 641)
+                vary_sand(frame, pieces, &list == &frame.lists[2] ? out : over);
         }
         list = std::move(out);
     }
