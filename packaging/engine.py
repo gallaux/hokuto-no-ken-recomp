@@ -61,6 +61,8 @@ def configure(zig: Path, sdl: Path) -> None:
                '-DAW_FRAMEWORK_DLL=OFF', f'-DAW_MINGW_WIN7={"ON" if WINDOWS else "OFF"}', f'-DAW_PAYLOAD_CRC32={crc}',
                f'-DCMAKE_C_FLAGS={flags}', f'-DCMAKE_CXX_FLAGS={flags}', f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}',
                f'-DCMAKE_AR={wrapper(zig, "ar").as_posix()}', f'-DCMAKE_RANLIB={wrapper(zig, "ranlib").as_posix()}']
+    if MAC:
+        command.append('-DCMAKE_OSX_SYSROOT=')  # zig has its own; a player's Mac may have none
     if WINDOWS:
         command.append(f'-DCMAKE_RC_COMPILER={wrapper(zig, "rc").as_posix()}')
     subprocess.run(command, check=True, env={**os.environ, 'CC': f'{zig.as_posix()} cc', 'CXX': f'{zig.as_posix()} c++'})

@@ -97,6 +97,16 @@ plays with wrong guesses on purpose and compares everything after each step back
 
 The controllers and the engine's menu have tests of their own: configure with `-DDREAM_BUILD_TESTS=ON`, build and run `dream_window_input_tests`.
 
+## Downloads
+
+A finished program would contain the game, so a download makes it on the player's computer. `packaging/engine.py` compiles our part with [zig](https://ziglang.org), around
+the stand-in below. `packaging/release.py` puts that together with zig, Python, Node.js and the filters, each pinned by its checksum. On the player's computer `setup.py` then
+only has to translate the cartridge, compile that (`tools/compile.py`), link, and read the PS2 disc.
+
+- It computes the same as the Visual Studio build, to the last bit, so the two can play each other online.
+- `recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) what to ask for and which settings there are. A new setting of ours can be added there too.
+- To make them: GitHub > Actions > CI > Run workflow, or push a tag `v1.2.3` with its text in `docs/releases/v1.2.3.md`. Each is tried on its system by `packaging/check.py`.
+
 ## GitHub
 
 GitHub never has the game, so `tools/hnk/stub.py` makes a program that does nothing, and everything is built around that: on Windows, Linux, and Macs with both

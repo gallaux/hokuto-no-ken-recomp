@@ -379,7 +379,7 @@ TEST_CASE_FIXTURE(MenuTest, "the port selects the crop range and owns its prefer
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Video);
     key(ImGuiKey_End);
-    for (int i = 0; i < 4; ++i) key(ImGuiKey_UpArrow);  // over speed, stretch and widescreen
+    for (int i = 0; i < 3; ++i) key(ImGuiKey_UpArrow);  // over stretch and widescreen
     key(ImGuiKey_RightArrow);
     CHECK(result.presentation_changed);
     CHECK(ui.presentation().visible_height() == 432);
@@ -407,8 +407,7 @@ TEST_CASE_FIXTURE(MenuTest, "stretch changes live, persists and stays independen
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Video);
     key(ImGuiKey_End);
-    key(ImGuiKey_UpArrow);
-    key(ImGuiKey_UpArrow);  // over the game speed  // Stretch, even when the crop row is locked.
+    key(ImGuiKey_UpArrow);  // Stretch, even when the crop row is locked.
     key(ImGuiKey_RightArrow, 60);
     CHECK(result.presentation_changed);
     CHECK(ui.presentation().stretch);
@@ -765,6 +764,11 @@ TEST_CASE_FIXTURE(MenuTest, "cheats have a separate persistent live page with in
     open_more();
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::Patches);
+    key(ImGuiKey_DownArrow);  // the game's speed
+    CHECK(ui.game_speed() == 100);
+    key(ImGuiKey_RightArrow);
+    CHECK(ui.game_speed() == 110);
+    key(ImGuiKey_LeftArrow);
     key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     REQUIRE(page() == Page::More);

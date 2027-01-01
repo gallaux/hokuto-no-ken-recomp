@@ -17,7 +17,7 @@ These are the PS2's buttons. Change them in **OPTION > KEY CONFIG**, also from t
 In menus a controller's bottom button confirms and the right one goes back. The game tells you which buttons it means, with the signs of the
 controller you hold.
 
-**Tab** opens the engine's settings, save states among them. **F11** is full screen.
+**Tab** opens the engine's settings, save states among them. The game waits while it is open. **F11** is full screen.
 
 ### Controllers
 
@@ -78,4 +78,12 @@ state only loads in the edition it was made in. Without the PS2 disc there is on
 
 ## Your files
 
-Settings and records save by themselves, in `local/`, next to the game's data. To move to another computer, copy that folder.
+Settings and records save by themselves:
+
+| | |
+|---|---|
+| RecompLauncher | keeps them, and backs them up |
+| A download by itself | `recompdata/local/`, next to the program. AppImage: `~/.local/share/HokutoRecomp`. Mac: `~/Library/Application Support/HokutoRecomp` |
+| Built yourself | `local/` |
+
+To move to another computer, copy `config.toml`, `console_options.txt`, `history.txt`, `survival_ranking.txt`, `nvram` and `states` from there.

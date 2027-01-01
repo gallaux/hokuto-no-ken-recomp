@@ -8,11 +8,15 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: "Downloads to make: all, or one such as windows-x64"
+        default: all
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 env:
   SDL: 3.4.22
   OPTIONS: -G Ninja -DCMAKE_BUILD_TYPE=Release -DDREAM_RENDERER=ON -DDREAM_NETPLAY=ON -DDREAM_BUILD_TESTS=ON -DDREAM_RUNTIME_INTERPRETER=ON
@@ -28,6 +32,7 @@ jobs:
       - run: pip install -q check-jsonschema && check-jsonschema --schemafile https://recomplauncher.com/schema/recomplauncher.json recomplauncher.json
 
   windows:
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.packages == 'all'
     needs: clean
     runs-on: windows-latest
     timeout-minutes: 30
@@ -51,14 +56,13 @@ jobs:
 
   unix:
     name: ${{ matrix.name }}
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.packages == 'all'
     needs: clean
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: linux, on: ubuntu-24.04 }
-          - { name: mac, on: macos-latest }
-          - { name: mac-intel, on: macos-15-intel }
+        # Macs count tenfold in a private repository: there only when asked for, or for a release
+        include: ${{ fromJSON((github.event.repository.private && github.event_name == 'push' && github.ref_type != 'tag') && '[{"name":"linux","on":"ubuntu-24.04"}]' || '[{"name":"linux","on":"ubuntu-24.04"},{"name":"mac","on":"macos-latest"},{"name":"mac-intel","on":"macos-15-intel"}]') }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 40
     steps:
@@ -98,12 +102,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { system: windows-x64, on: windows-latest }
-          - { system: linux-x64, on: ubuntu-22.04 }
-          - { system: macos-arm64, on: macos-latest }
-          - { system: macos-x64, on: macos-15-intel }
-    runs-on: ${{ matrix.on }}
+        system: ${{ fromJSON((github.event.inputs.packages || 'all') == 'all' && '["windows-x64","linux-x64","macos-arm64","macos-x64"]' || format('["{0}"]', github.event.inputs.packages)) }}
+    runs-on: ${{ fromJSON('{"windows-x64":"windows-latest","linux-x64":"ubuntu-22.04","macos-arm64":"macos-latest","macos-x64":"macos-15-intel"}')[matrix.system] }}
     timeout-minutes: 60
     defaults:
       run: { shell: bash }

@@ -48,6 +48,7 @@ on both and stays.
 | DEV MENU in EXTRA | | the arcade developers' own menu, which neither game can reach |
 | PLAY VOICE in SOUND SETTINGS | the ten fighters | also the announcer and the sound effects |
 | Fight area in widescreen | as wide as the 4:3 picture: fighters can be 640 apart, 744 when the view is zoomed out | as wide as the 16:9 picture: 853, or 992. In 4:3 as on the PS2. Five of the computer Jagi's rules for far away end at 640 and are extended |
+| Title in widescreen | | the sky goes on at both sides, mixed from other parts of itself |
 | Supers in widescreen | | the lightning behind them goes on to both edges, and the large portraits of Toki, Rei and Souther, cut off where the 4:3 picture ends, stand at the edge |
 | DISPLAY in Training | OFF, INPUT, DAMAGE, BOTH | also HITBOXES and ALL |
 | VS ONLINE | | a ninth line in the main menu. The lines are 20 pixels apart in place of 24, to fit |

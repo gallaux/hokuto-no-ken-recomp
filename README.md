@@ -61,15 +61,26 @@ With both, the best of everything is on from the start. You can begin with the c
 
 ## Get it running
 
-There is no download to unpack yet. You build it from your own copies, with a few commands: **[step by step](docs/building.md)**.
+Nothing has to be installed. The download brings its own compiler and makes the game from your copy, in two or three minutes on a fast computer, the first
+time only.
 
-```
-python tools/prepare.py --roms fotns.zip
-python tools/hnk/prepare_ps2.py --iso "<your disc>.iso"
-build.bat
-```
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-The second line is for the PS2 disc. Leave it out if you have none.
+**With [RecompLauncher](https://recomplauncher.com)**: install the game, give it `fotns.zip` and your PS2 disc, Play. The settings are on its page there, and it backs up
+your records.
+
+**By itself**, from the [releases](https://github.com/gallaux/hokuto-no-ken-recomp/releases):
+
+| Computer | File | Start |
+|---|---|---|
+| Windows 10 or 11 | `…-windows-x64.zip` | Unpack it, open `HokutoRecomp.exe` and choose your files |
+| Linux, Steam Deck | `…-linux-x64.AppImage` | Allow it to run, open it and choose your files |
+| Mac | `…-macos-arm64.zip` (M1 and later), `…-macos-x64.zip` (Intel) | Unpack it, allow it once in a terminal with `xattr -dr com.apple.quarantine HokutoRecomp.app`, open it and choose your files |
+
+Choose `fotns.zip` and the PS2's `.iso` together. To add the disc later, drop it on the program. The English translation of the PS2's menus is fetched from
+[its author's page](https://github.com/wakabayashy/Hokuto-No-Ken-PS2-English) while the game is made. Your PC may warn about a program it does not know: this one is not signed.
+
+For working on it: **[build it yourself](docs/building.md)**.
 
 ## Status
 
@@ -81,7 +92,7 @@ The second line is for the PS2 disc. Leave it out if you have none.
 | Widescreen | 🚧 fights and most screens are done. Some menus still mirror their picture at the sides |
 | Mac (M1 and later, Intel), Linux | 🚧 GitHub builds it there with every change, and it passes the tests that need no game. Nobody has played it there yet |
 | Online | 🚧 works between two copies on one computer, also over a line made bad on purpose. Not tried between two homes yet |
-| Easy setup | 🚧 needs Python, Node.js and a compiler for now |
+| Easy setup, RecompLauncher | 🚧 works on Windows, not tried inside RecompLauncher yet. No release is out |
 
 ## Guides
 
@@ -89,7 +100,7 @@ The second line is for the PS2 disc. Leave it out if you have none.
 |---|---|
 | [Playing](docs/playing.md) | buttons, Ken-Oh, Training, settings, where your records are |
 | [VS ONLINE](docs/online.md) | host, join, and what to do when it does not connect |
-| [Build it](docs/building.md) | Windows, Mac and Linux, and when something goes wrong |
+| [Build it yourself](docs/building.md) | Windows, Mac and Linux, and when something goes wrong |
 | [Arcade and PS2 compared](docs/versions.md) | every difference we measured |
 | [Debug, hidden and cut content](docs/hidden-content.md) | what the developers left in |
 | [How it works](docs/how-it-works.md) · [The engine](docs/framework/README.md) | for working on it |

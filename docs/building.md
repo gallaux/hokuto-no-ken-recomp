@@ -1,6 +1,6 @@
-# Build it
+# Build it yourself
 
-The program is made from your own copy of the game, on your computer. It takes about ten minutes, most of it waiting.
+For working on it. To play, take a [download](../README.md#get-it-running): it does all this by itself. Building takes about ten minutes, most of it waiting.
 
 ## 1. What you need
 
